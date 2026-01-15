@@ -198,36 +198,32 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         _validateSurplusFeeInfo(surplusFeeInfo);
         executeInteractions(interactions[0]);
 
-        // inTransfers的组装需要处理：
-        //   executedSellAmount = order.partialFill ? executedAmount : order.sellAmount
-        //   executedSellAmount 包含fromToken的referral fee/solver fee
-        //   如果有fromToken referral fee/solver fee，由计算executedSellAmount计算出totalFromCommissionAmount和totalFromSolverFeeAmount，然后根据ToC/ToB的不同fundflow组装inTransfers：
-        // ToC：
-        //   fromToken的referral fee（可能多个referral）直接在inTransfers中组装，因为user->referral
-        //   fromToken的solver fee（只有一个solver）直接在inTransfers中组装，因为user->solver
-        //   实际兑换数量是user_swap_amount = executedAmount - from_commission_amount1 - from_commission_amount2 - from_commission_amount3
-        //   所以没有fromToken分佣和solver fee的情况其实inTransfers就是trades.sellAmount
-        // ToB:
-        // - fromToken referral/solver fees are paid pre-swap from Settlement balance (USER -> Settlement -> recipient).
-        // ToC:
-        // - fromToken referral/solver fees are paid directly by user via TokenApproveProxy.claimTokens (USER -> recipient).
-        // outTransfers only includes post-swap payments from Settlement balance:
-        // - user buyToken payouts (net after toToken fees)
-        // - toToken referral/solver fees (ToC/ToB)
+        // 资金流/金额口径说明：
+        //
+        // 1) computeTradeExecution 的口径：
+        // - executedSellAmountGross：用户本笔 trade 的 gross spend（包含 fromToken 侧的 referral/solver fee 的计费基数）
+        // - executedBuyAmountGross：用净卖出量 netSellForSwap 推导出的“基准买入量”（清算价推导），还未扣 toToken fee、未加 surplus
+        // - fromToken fee 不会改变 gross spend，只会减少用于换汇计算的 netSellForSwap
+        //
+        // 2) settle() 里资金动作分层：
+        // - ToC fromToken fee：用户直付（USER -> referral/solver），通过 TokenApproveProxy.claimTokens 执行
+        // - inTransfers：用户拉款到 Settlement（USER -> Settlement），金额为 gross spend 扣掉 ToC fromToken 直付后的 net
+        // - ToB fromToken fee：由 Settlement 在 swap 前支付（Settlement -> referral/solver），确保 swap 不会把 sellToken 花光导致付费失败
+        // - outTransfers：swap 后由 Settlement 余额支付（Settlement -> account），包含：
+        //   (a) 用户 buyToken 净收款（已扣 toToken fee）
+        //   (b) toToken referral/solver fee（ToC/ToB 都一样走 Settlement 支付）
 
         // computeTradeExecutions 返回 settle 主流程所需的所有数据：
-
-        // - inTransfers：所有需要通过 TokenApproveProxy.claimTokens(...) 执行的“拉款”转账列表。
-        //   仅包含 USER 主卖出转账（user -> settlement）。
-        // - outTransfers：所有由 settlement 合约余额执行的“付款”转账列表。
-        //   其中包含 USER 买入款发放（settlement -> receiver），以及 toToken 侧的费用发放
-        //   （settlement -> referral/solver，适用于 ToC/ToB）。
-
-        // - tradeSellAmounts：每笔 trade 的实际“卖出总额”（gross，若 fromToken 费用在卖出侧收取则包含在内），用于 Trade 事件。
-        // - tradePayoutIndices：每笔 trade 在 outTransfers 中对应 USER payout 的索引。用于：
-        //   (a) 正确 emit Trade（用户最终收到的数量）
-        //   (b) 将 surplus 应用到正确的 USER 转账
-        //   (c) 统计 surplus 产生的额外到账（bonus）。
+        //
+        // - tocFromTokenTransfers：ToC fromToken 直付列表（USER -> referral/solver），在 settle() 里先执行
+        // - inTransfers：拉款列表（USER -> Settlement），金额为扣掉 ToC fromToken 直付后的 net
+        // - tobFromTokenFeeTransfers：ToB fromToken 费用列表（Settlement -> referral/solver），在 swap 前执行
+        // - outTransfers：swap 后付款列表（Settlement -> account），包含用户净买入款 + toToken 侧费用
+        //
+        // - tradeSellAmounts：每笔 trade 的 gross sell amount（用于 Trade 事件）
+        // - tradePayoutIndices：每笔 trade 在 outTransfers 中对应用户 payout 的索引，用于：
+        //   (a) emit Trade（用户最终收到 = outTransfer.amount + surplusBonus）
+        //   (b) _applySurplus 定位到正确的用户 payout
         (
             TransferLib.Data[] memory inTransfers,
             ToCFromTokenTransfer[] memory tocFromTokenTransfers,
@@ -535,10 +531,11 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         )
     {
         // NOTE:
-        // - `computeTradeExecution` computes the *gross* executedSellAmount (user spend) and *gross* executedBuyAmount
-        //   (at clearing price). fromToken fees are accounted for inside `computeTradeExecution` by reducing
-        //   the net sell amount used to derive the expected buy amount.
-        // - InTransfers are strictly USER -> Settlement (gross spend).
+        // - `computeTradeExecution` 先产出每笔 trade 的 gross:
+        //   - inTransfer.amount = executedSellAmountGross（用户总支出，作为 fromToken fee 的计费基数）
+        //   - outTransfer.amount = executedBuyAmountGross（由 netSellForSwap 按清算价推导）
+        // - `computeTradeExecutions` 随后会把 inTransfer.amount 改写为“USER -> Settlement 的净拉款”
+        //   （扣掉 ToC fromToken 的用户直付部分），所以最终返回的 inTransfers 是 net，而不是 gross。
         RecoveredOrder memory recoveredOrder = allocateRecoveredOrder();
 
         // Max per trade:
