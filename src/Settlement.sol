@@ -1,6 +1,5 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: 
 pragma solidity 0.8.17;
-pragma abicoder v2;
 
 import "./interfaces/Authentication.sol";
 import "./interfaces/IERC20.sol";
@@ -14,7 +13,6 @@ import "./mixins/Signing.sol";
 import "./mixins/ReentrancyGuard.sol";
 import "./mixins/StorageAccessible.sol";
 
-/// @dev Minimal interface for `8/TokenApproveProxy.sol`.
 interface ITokenApproveProxy {
     function claimTokens(address token, address who, address dest, uint256 amount) external;
 }
@@ -413,7 +411,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         }
     }
 
-
     function _validateCommissionInfos(
         OrderLib.CommissionInfo[] memory infos
     ) private pure returns (bool isFromTokenCommission, bool isToB) {
@@ -545,7 +542,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         //   - up to 3 toToken referral payouts + 1 toToken solver payout
         //   => max 5 per trade
         TransferLib.Data[] memory tmpIn = new TransferLib.Data[](trades.length);
-        TransferLib.Data[] memory tmpOut = new TransferLib.Data[](trades.length * 5);
+        TransferLib.Data[] memory tmpOut = new TransferLib.Data[](trades.length * 5); // 临时拼装 outTransfers 的大数组缓冲区，避免动态 push 的复杂度/stack-too-deep
         uint256 inCount = 0;
         uint256 outCount = 0;
 
@@ -743,7 +740,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                     t.account = info.referAddress;
                     t.token = recoveredOrder.data.buyToken;
                     t.amount = feeAmount;
-                    t.label = TransferLib.Label.REFERRAL;
                     require(outCount < tmpOut.length, "too many transfers");
                     tmpOut[outCount++] = t;
 
@@ -773,7 +769,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                     t.account = solverFeeInfo.solverAddr;
                     t.token = recoveredOrder.data.buyToken;
                     t.amount = feeAmount;
-                    t.label = TransferLib.Label.SOLVER;
                     require(outCount < tmpOut.length, "too many transfers");
                     tmpOut[outCount++] = t;
 
@@ -794,10 +789,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             );
 
             // User receives the net buy amount after toToken fees.
-            outTransfer.amount =
-                executedBuyAmountGross -
-                totalToCommissionAmount -
-                totalToSolverFeeAmount;
+            outTransfer.amount = executedBuyAmountGross - totalToCommissionAmount - totalToSolverFeeAmount;
             require(outCount < tmpOut.length, "too many transfers");
             tradePayoutIndices[i] = outCount;
             tmpOut[outCount++] = outTransfer;
@@ -818,7 +810,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             tobFromTokenFeeTransfers[i] = tmpToBFrom[i];
         }
 
-        outTransfers = new TransferLib.Data[](outCount);
+        outTransfers = new TransferLib.Data[](outCount); //  tmpOut 预分配的是上限容量，用 outCount 截断拷贝成真正返回的 outTransfers
         for (uint256 i = 0; i < outCount; i++) {
             outTransfers[i] = tmpOut[i];
         }
@@ -910,8 +902,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         inTransfer.account = recoveredOrder.owner;
         inTransfer.token = order.sellToken;
         inTransfer.amount = executedSellAmount;
-        inTransfer.label = TransferLib.Label.USER;
-
+        
         // 这里的 outTransfer.amount 是按清算价推导出来的 “基准买入量 / gross buy amount（未扣 toToken 费用、未加 surplus）”
         // 不是 swap 实际最终产出（实际产出要等 interactions[1] 执行后才知道），更不是用户最终到手（之后会发生两次改写/增量）
         // 1) In computeTradeExecutions, we subtract toToken referral/solver fees to get user net payout.
@@ -920,7 +911,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         outTransfer.account = recoveredOrder.receiver;
         outTransfer.token = order.buyToken;
         outTransfer.amount = executedBuyAmount;
-        outTransfer.label = TransferLib.Label.USER;
     }
 
     /// @dev Execute a list of arbitrary contract calls from this contract.

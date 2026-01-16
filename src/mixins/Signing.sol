@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-pragma solidity >=0.7.6 <0.9.0;
+pragma solidity 0.8.17;
 
 import "../interfaces/EIP1271.sol";
 import "../libraries/OrderLib.sol";
