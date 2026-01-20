@@ -106,8 +106,10 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     /// whose calldata is shorter than 4 bytes, the selector will be `0`.
     event Interaction(address indexed target, uint256 value, bytes4 selector);
 
-    /// @dev Event emitted when a settlement completes
-    event Settlement(address indexed solver);
+    /// @dev Event emitted when a settlement completes.
+    /// @notice `settleId` is an offchain/business identifier used to correlate this settlement tx
+    /// with an auction/batch/solution in backend systems.
+    event Settlement(address indexed solver, uint256 indexed settleId);
 
     /// @dev Event emitted when an order is invalidated.
     event OrderInvalidated(address indexed owner, bytes orderUid);
@@ -191,7 +193,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         uint256[] calldata clearingPrices,
         TradeLib.Data[] calldata trades,
         InteractionLib.Data[][3] calldata interactions,
-        SurplusFeeInfo calldata surplusFeeInfo
+        SurplusFeeInfo calldata surplusFeeInfo,
+        uint256 settleId
     ) external nonReentrant onlySolver {
         _validateSurplusFeeInfo(surplusFeeInfo);
         executeInteractions(interactions[0]);
@@ -245,7 +248,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
         executeInteractions(interactions[2]);
 
-        uint256[] memory surplusBonusPerOutTransfer = _applySurplus(outTransfers, tradeOrderUids, tradePayoutIndices, surplusFeeInfo);
+        uint256[] memory surplusBonusPerOutTransfer = _applySurplus(outTransfers, tradeOrderUids, tradePayoutIndices, surplusFeeInfo); //计算和转账拆分
 
         for (uint256 i = 0; i < tradeOrderUids.length; i++) {
             uint256 payoutIndex = tradePayoutIndices[i];
@@ -259,7 +262,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             );
         }
 
-        emit Settlement(msg.sender);
+        emit Settlement(msg.sender, settleId);
     }
 
     /// @dev Handles fromToken-side fund movement:
@@ -600,7 +603,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                     OrderLib.CommissionInfo memory info = infos[j];
                     if ((info.flag & FROM_TOKEN_COMMISSION) == 0) continue;
                     if (info.feeBps == 0) continue;
-
+                    // 精度处理
                     uint256 feeAmount = (executedSellAmountGross * info.feeBps) / COMMISSION_DENOM;
                     if (feeAmount == 0) continue;
 
@@ -902,7 +905,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         inTransfer.account = recoveredOrder.owner;
         inTransfer.token = order.sellToken;
         inTransfer.amount = executedSellAmount;
-        
+
         // 这里的 outTransfer.amount 是按清算价推导出来的 “基准买入量 / gross buy amount（未扣 toToken 费用、未加 surplus）”
         // 不是 swap 实际最终产出（实际产出要等 interactions[1] 执行后才知道），更不是用户最终到手（之后会发生两次改写/增量）
         // 1) In computeTradeExecutions, we subtract toToken referral/solver fees to get user net payout.
