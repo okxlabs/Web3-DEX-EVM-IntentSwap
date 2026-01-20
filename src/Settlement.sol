@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: 
+// SPDX-License-Identifier: LGPL-3.0-or-later
 pragma solidity 0.8.17;
 
 import "./interfaces/Authentication.sol";
@@ -309,26 +309,47 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         bonusPerOutTransfer = new uint256[](outTransfers.length);
         if (outTransfers.length == 0) return bonusPerOutTransfer;
 
-        // Collect unique buy tokens from user payout transfers.
+        // Phase 1: Collect unique buy tokens from user payout transfers, while also aggregating per-token stats.
         IERC20[] memory tokens = new IERC20[](tradePayoutIndices.length);
+        uint256[] memory sumUserBaseByToken = new uint256[](tradePayoutIndices.length);
+        uint256[] memory payoutCountByToken = new uint256[](tradePayoutIndices.length);
+        uint256[] memory tokenIndexByPayoutPos = new uint256[](tradePayoutIndices.length);
         uint256 tokenCount = 0;
+
         for (uint256 i = 0; i < tradePayoutIndices.length; i++) {
-            IERC20 token = outTransfers[tradePayoutIndices[i]].token;
-            bool exists = false;
+            uint256 payoutIndex = tradePayoutIndices[i];
+            IERC20 token = outTransfers[payoutIndex].token;
+            uint256 base = outTransfers[payoutIndex].amount;
+
+            uint256 tokenIndex = type(uint256).max;
+            // Still O(n^2) on tokenCount (which is typically small), but avoids repeated full scans later.
             for (uint256 j = 0; j < tokenCount; j++) {
                 if (address(tokens[j]) == address(token)) {
-                    exists = true;
+                    tokenIndex = j;
                     break;
                 }
             }
-            if (!exists) {
+            if (tokenIndex == type(uint256).max) {
+                tokenIndex = tokenCount;
                 tokens[tokenCount++] = token;
             }
+
+            tokenIndexByPayoutPos[i] = tokenIndex;
+            sumUserBaseByToken[tokenIndex] += base;
+            payoutCountByToken[tokenIndex] += 1;
         }
 
+        // Phase 2/3: First compute trim/receiver totals per token, then distribute shares over payouts
+        // (last-one eats dust) and execute transfers.
+        uint256[] memory seenByToken = new uint256[](tokenCount);
+        uint256[] memory distributedUserByToken = new uint256[](tokenCount);
+        uint256[] memory distributedTrimByToken = new uint256[](tokenCount);
+        uint256[] memory trimTotalByToken = new uint256[](tokenCount);
+        uint256[] memory receiverTotalByToken = new uint256[](tokenCount);
+
+        // Phase 2: compute totals per token once (before executing any transfers).
         for (uint256 t = 0; t < tokenCount; t++) {
             IERC20 token = tokens[t];
-
             if (address(token) == TransferLib.BUY_ETH_ADDRESS) continue;
 
             // At this point (after payout + interactions[2]), any remaining balance of the buyToken
@@ -336,67 +357,62 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             uint256 surplus = token.balanceOf(address(this));
             if (surplus == 0) continue;
 
+            require(sumUserBaseByToken[t] > 0, "no user payouts");
+
             uint256 trimTotal = (surplus * info.feeBps) / COMMISSION_DENOM;
-            uint256 receiverTotal = surplus - trimTotal;
+            trimTotalByToken[t] = trimTotal;
+            receiverTotalByToken[t] = surplus - trimTotal;
+        }
 
-            // Distribute surplus only to user payout transfers of this token.
-            uint256 sumUserBase = 0;
-            for (uint256 i = 0; i < tradePayoutIndices.length; i++) {
-                TransferLib.Data memory p = outTransfers[tradePayoutIndices[i]];
-                if (address(p.token) != address(token)) continue;
-                sumUserBase += p.amount;
+        for (uint256 i = 0; i < tradePayoutIndices.length; i++) {
+            uint256 payoutIndex = tradePayoutIndices[i];
+            uint256 tokenIndex = tokenIndexByPayoutPos[i];
+            IERC20 token = tokens[tokenIndex];
+
+            if (address(token) == TransferLib.BUY_ETH_ADDRESS) continue;
+
+            uint256 receiverTotal = receiverTotalByToken[tokenIndex];
+            uint256 trimTotal = trimTotalByToken[tokenIndex];
+            if (receiverTotal == 0 && trimTotal == 0) continue;
+
+            TransferLib.Data memory p = outTransfers[payoutIndex];
+            uint256 base = p.amount;
+            uint256 sumUserBase = sumUserBaseByToken[tokenIndex];
+
+            seenByToken[tokenIndex] += 1;
+            uint256 seen = seenByToken[tokenIndex];
+            uint256 totalForToken = payoutCountByToken[tokenIndex];
+
+            uint256 userExtra = (receiverTotal * base) / sumUserBase;
+            uint256 trimShare = (trimTotal * base) / sumUserBase;
+
+            // Last payout for this token gets the remainder/dust.
+            if (seen == totalForToken) {
+                userExtra = receiverTotal - distributedUserByToken[tokenIndex];
+                trimShare = trimTotal - distributedTrimByToken[tokenIndex];
             }
-            require(sumUserBase > 0, "no user payouts");
 
-            uint256 distributedUser = 0;
-            uint256 distributedTrim = 0;
-            uint256 seen = 0;
-            uint256 totalForToken = 0;
-            for (uint256 i = 0; i < tradePayoutIndices.length; i++) {
-                if (address(outTransfers[tradePayoutIndices[i]].token) == address(token)) {
-                    totalForToken++;
-                }
+            distributedUserByToken[tokenIndex] += userExtra;
+            distributedTrimByToken[tokenIndex] += trimShare;
+
+            if (userExtra > 0) {
+                bonusPerOutTransfer[payoutIndex] += userExtra;
+                require(token.transfer(p.account, userExtra), "transfer failed");
             }
 
-            for (uint256 i = 0; i < tradePayoutIndices.length; i++) {
-                uint256 payoutIndex = tradePayoutIndices[i];
-                TransferLib.Data memory p = outTransfers[payoutIndex];
-                if (address(p.token) != address(token)) continue;
-
-                seen++;
-                uint256 base = p.amount;
-
-                uint256 userExtra = (receiverTotal * base) / sumUserBase;
-                uint256 trimShare = (trimTotal * base) / sumUserBase;
-
-                if (seen == totalForToken) {
-                    // Assign rounding dust to the last payout.
-                    userExtra = receiverTotal - distributedUser;
-                    trimShare = trimTotal - distributedTrim;
-                }
-
-                distributedUser += userExtra;
-                distributedTrim += trimShare;
-
-                if (userExtra > 0) {
-                    bonusPerOutTransfer[payoutIndex] += userExtra;
-                    require(token.transfer(p.account, userExtra), "transfer failed");
-                }
-
-                if (trimShare > 0) {
-                    address trimReceiver = info.trimReceiver == address(0)
-                        ? p.account
-                        : info.trimReceiver;
-                    require(token.transfer(trimReceiver, trimShare), "transfer failed");
-                    emit SurplusFeePaid(
-                        tradeOrderUids[i],
-                        address(token),
-                        trimReceiver,
-                        info.feeBps,
-                        trimShare,
-                        info.flag
-                    );
-                }
+            if (trimShare > 0) {
+                address trimReceiver = info.trimReceiver == address(0)
+                    ? p.account
+                    : info.trimReceiver;
+                require(token.transfer(trimReceiver, trimShare), "transfer failed");
+                emit SurplusFeePaid(
+                    tradeOrderUids[i],
+                    address(token),
+                    trimReceiver,
+                    info.feeBps,
+                    trimShare,
+                    info.flag
+                );
             }
         }
     }
