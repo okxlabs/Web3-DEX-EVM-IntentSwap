@@ -20,11 +20,11 @@ library OrderLib {
 
     /// @dev The complete data for an order. This struct contains all order parameters that are signed for submitting to the protocol.
     struct Data {
-        IERC20 sellToken;
-        IERC20 buyToken;
+        IERC20 fromTokenAddress;
+        IERC20 toTokenAddress;
         address receiver;
-        uint256 sellAmount;
-        uint256 buyAmount;
+        uint256 fromAmount;
+        uint256 toAmount;
         uint32 validTo;
         bytes32 appData;
         bytes32 kind;
@@ -38,11 +38,11 @@ library OrderLib {
     /// ```
     /// keccak256(
     ///     "Order(" +
-    ///         "address sellToken," +
-    ///         "address buyToken," +
+    ///         "address fromTokenAddress," +
+    ///         "address toTokenAddress," +
     ///         "address receiver," +
-    ///         "uint256 sellAmount," +
-    ///         "uint256 buyAmount," +
+    ///         "uint256 fromAmount," +
+    ///         "uint256 toAmount," +
     ///         "uint32 validTo," +
     ///         "bytes32 appData," +
     ///         // "uint256 feeAmount," +
@@ -55,7 +55,7 @@ library OrderLib {
     /// ```
     /// NOTE: Extended with `CommissionInfo[] commissionInfos`.
     bytes32 internal constant TYPE_HASH = keccak256(
-        "Order(address sellToken,address buyToken,address receiver,uint256 sellAmount,uint256 buyAmount,uint32 validTo,bytes32 appData,bytes32 kind,bool partiallyFillable,CommissionInfo[] commissionInfos)CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)"
+        "Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromAmount,uint256 toAmount,uint32 validTo,bytes32 appData,bytes32 kind,bool partiallyFillable,CommissionInfo[] commissionInfos)CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)"
     );
 
     bytes32 internal constant COMMISSION_INFO_TYPE_HASH = keccak256(
@@ -151,11 +151,11 @@ library OrderLib {
         bytes32 structHash = keccak256(
             abi.encode(
                 TYPE_HASH,
-                address(order.sellToken),
-                address(order.buyToken),
+                address(order.fromTokenAddress),
+                address(order.toTokenAddress),
                 order.receiver,
-                order.sellAmount,
-                order.buyAmount,
+                order.fromAmount,
+                order.toAmount,
                 order.validTo,
                 order.appData,
                 order.kind,

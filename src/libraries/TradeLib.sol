@@ -19,11 +19,11 @@ library TradeLib {
     /// @dev A struct representing a trade to be executed as part a batch
     /// settlement.
     struct Data {
-        uint256 sellTokenIndex;
-        uint256 buyTokenIndex;
+        uint256 fromTokenIndex;
+        uint256 toTokenIndex;
         address receiver;
-        uint256 sellAmount;
-        uint256 buyAmount;
+        uint256 fromAmount;
+        uint256 toAmount;
         uint32 validTo;
         bytes32 appData;
         uint256 flags;
@@ -44,11 +44,11 @@ library TradeLib {
         IERC20[] calldata tokens,
         OrderLib.Data memory order
     ) internal pure returns (Signing.Scheme signingScheme) {
-        order.sellToken = tokens[trade.sellTokenIndex];
-        order.buyToken = tokens[trade.buyTokenIndex];
+        order.fromTokenAddress = tokens[trade.fromTokenIndex];
+        order.toTokenAddress = tokens[trade.toTokenIndex];
         order.receiver = trade.receiver;
-        order.sellAmount = trade.sellAmount;
-        order.buyAmount = trade.buyAmount;
+        order.fromAmount = trade.fromAmount;
+        order.toAmount = trade.toAmount;
         order.validTo = trade.validTo;
         order.appData = trade.appData;
         order.commissionInfos = copyCommissionInfos(trade.commissionInfos);

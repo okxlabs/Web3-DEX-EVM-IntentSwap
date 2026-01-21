@@ -73,7 +73,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
     /// @dev Pre-swap ToB fromToken fee transfer paid from Settlement balance.
     /// Executed after pulls (USER -> Settlement) and before swap interactions, so swap
-    /// cannot spend sellToken that must be paid as fees.
+    /// cannot spend fromToken that must be paid as fees.
     struct ToBFromTokenFeeTransfer {
         bytes orderUid;
         IERC20 token;
@@ -92,10 +92,10 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     /// @dev Event emitted for each executed trade.
     event Trade(
         address indexed owner,
-        IERC20 indexed sellToken,
-        IERC20 indexed buyToken,
-        uint256 sellAmount,
-        uint256 buyAmount,
+        IERC20 indexed fromTokenAddress,
+        IERC20 indexed toTokenAddress,
+        uint256 fromAmount,
+        uint256 toAmount,
         bytes orderUid
     );
 
@@ -202,8 +202,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         // 资金流/金额口径说明：
         //
         // 1) computeTradeExecution 的口径：
-        // - executedSellAmountGross：用户本笔 trade 的 gross spend（包含 fromToken 侧的 referral/solver fee 的计费基数）
-        // - executedBuyAmountGross：用净卖出量 netSellForSwap 推导出的“基准买入量”（清算价推导），还未扣 toToken fee、未加 surplus
+        // - executedFromAmountGross：用户本笔 trade 的 gross spend（包含 fromToken 侧的 referral/solver fee 的计费基数）
+        // - executedToAmountGross：用净卖出量 netFromAmountForSwap 推导出的“基准买入量”（清算价推导），还未扣 toToken fee、未加 surplus
         // - fromToken fee 不会改变 gross spend，只会减少用于换汇计算的 netSellForSwap
         //
         // 2) settle() 里资金动作分层：
@@ -221,7 +221,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         // - tobFromTokenFeeTransfers：ToB fromToken 费用列表（Settlement -> referral/solver），在 swap 前执行
         // - outTransfers：swap 后付款列表（Settlement -> account），包含用户净买入款 + toToken 侧费用
         //
-        // - tradeSellAmounts：每笔 trade 的 gross sell amount（用于 Trade 事件）
+        // - tradeFromAmounts：每笔 trade 的 gross from amount（用于 Trade 事件）
         // - tradePayoutIndices：每笔 trade 在 outTransfers 中对应用户 payout 的索引，用于：
         //   (a) emit Trade（用户最终收到 = outTransfer.amount + surplusBonus）
         //   (b) _applySurplus 定位到正确的用户 payout
@@ -231,9 +231,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             ToBFromTokenFeeTransfer[] memory tobFromTokenFeeTransfers,
             TransferLib.Data[] memory outTransfers,
             bytes[] memory tradeOrderUids, // 每笔 trade 对应的 order UID（bytes），用于事件与存储追踪（filledAmount 等）。
-            IERC20[] memory tradeSellTokens, // 每笔 trade 的卖出 token，用于 Trade 事件。
-            IERC20[] memory tradeBuyTokens, // 每笔 trade 的买入 token，用于 Trade 事件。
-            uint256[] memory tradeSellAmounts,
+            IERC20[] memory tradeFromTokenAddresses, // Each trade's fromToken (used by Trade event).
+            IERC20[] memory tradeToTokenAddresses, // Each trade's toToken (used by Trade event).
+            uint256[] memory tradeFromAmounts,
             uint256[] memory tradePayoutIndices,
             address[] memory tradeOwners // 每笔 trade 恢复出来的订单 owner，用于 Trade 事件。
         ) = computeTradeExecutions(tokens, clearingPrices, trades);
@@ -254,9 +254,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             uint256 payoutIndex = tradePayoutIndices[i];
             emit Trade(
                 tradeOwners[i],
-                tradeSellTokens[i],
-                tradeBuyTokens[i],
-                tradeSellAmounts[i],
+                tradeFromTokenAddresses[i],
+                tradeToTokenAddresses[i],
+                tradeFromAmounts[i],
                 outTransfers[payoutIndex].amount + surplusBonusPerOutTransfer[payoutIndex],
                 tradeOrderUids[i]
             );
@@ -522,9 +522,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     /// @return tobFromTokenFeeTransfers ToB fromToken fees paid pre-swap (Settlement -> referral/solver).
     /// @return outTransfers Post-swap payments from Settlement balance (user payouts + toToken fees).
     /// @return tradeOrderUids Order UIDs in trade order.
-    /// @return tradeSellTokens Sell token per trade.
-    /// @return tradeBuyTokens Buy token per trade.
-    /// @return tradeSellAmounts Gross sell amount per trade.
+    /// @return tradeFromTokenAddresses From token per trade.
+    /// @return tradeToTokenAddresses To token per trade.
+    /// @return tradeFromAmounts Gross from amount per trade.
     /// @return tradePayoutIndices Index into outTransfers for the user payout transfer per trade.
     /// @return tradeOwners Order owner per trade.
     function computeTradeExecutions(
@@ -539,17 +539,17 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             ToBFromTokenFeeTransfer[] memory tobFromTokenFeeTransfers,
             TransferLib.Data[] memory outTransfers,
             bytes[] memory tradeOrderUids,
-            IERC20[] memory tradeSellTokens,
-            IERC20[] memory tradeBuyTokens,
-            uint256[] memory tradeSellAmounts,
+            IERC20[] memory tradeFromTokenAddresses,
+            IERC20[] memory tradeToTokenAddresses,
+            uint256[] memory tradeFromAmounts,
             uint256[] memory tradePayoutIndices,
             address[] memory tradeOwners
         )
     {
         // NOTE:
         // - `computeTradeExecution` 先产出每笔 trade 的 gross:
-        //   - inTransfer.amount = executedSellAmountGross（用户总支出，作为 fromToken fee 的计费基数）
-        //   - outTransfer.amount = executedBuyAmountGross（由 netSellForSwap 按清算价推导）
+        //   - inTransfer.amount = executedFromAmountGross（用户总支出，作为 fromToken fee 的计费基数）
+        //   - outTransfer.amount = executedToAmountGross（由 netFromAmountForSwap 按清算价推导）
         // - `computeTradeExecutions` 随后会把 inTransfer.amount 改写为“USER -> Settlement 的净拉款”
         //   （扣掉 ToC fromToken 的用户直付部分），所以最终返回的 inTransfers 是 net，而不是 gross。
         RecoveredOrder memory recoveredOrder = allocateRecoveredOrder();
@@ -574,9 +574,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         uint256 tobFromCount = 0;
 
         tradeOrderUids = new bytes[](trades.length);
-        tradeSellTokens = new IERC20[](trades.length);
-        tradeBuyTokens = new IERC20[](trades.length);
-        tradeSellAmounts = new uint256[](trades.length);
+        tradeFromTokenAddresses = new IERC20[](trades.length);
+        tradeToTokenAddresses = new IERC20[](trades.length);
+        tradeFromAmounts = new uint256[](trades.length);
         tradePayoutIndices = new uint256[](trades.length);
         tradeOwners = new address[](trades.length);
 
@@ -588,21 +588,23 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             TransferLib.Data memory outTransfer;
             computeTradeExecution(
                 recoveredOrder,
-                clearingPrices[trade.sellTokenIndex],
-                clearingPrices[trade.buyTokenIndex],
+                clearingPrices[trade.fromTokenIndex],
+                clearingPrices[trade.toTokenIndex],
                 trade.executedAmount,
                 trade.solverFeeInfo,
                 inTransfer,
                 outTransfer
             );
 
-            uint256 executedSellAmountGross = inTransfer.amount; //这里的 inTransfer 等于用户本笔 trade 的总 input（gross spend），但不一定等于最终拉到 Settlement 的金额
-            uint256 executedBuyAmountGross = outTransfer.amount; // 这里的 outTransfer 等于用户本笔 trade 的总 output（gross receive），但不一定等于最终发到用户的钱包的金额
+            uint256 executedFromAmountGross = inTransfer.amount; // English comments: align with from/to naming.
+            // This inTransfer equals the trade gross fromAmount (user spend), but is not necessarily the final amount pulled into Settlement.
+            uint256 executedToAmountGross = outTransfer.amount;
+            // This outTransfer equals the trade gross toAmount (reference output before fees/surplus), but is not necessarily the final amount paid to the user wallet.
 
             tradeOrderUids[i] = recoveredOrder.uid;
-            tradeSellTokens[i] = recoveredOrder.data.sellToken;
-            tradeBuyTokens[i] = recoveredOrder.data.buyToken;
-            tradeSellAmounts[i] = executedSellAmountGross;
+            tradeFromTokenAddresses[i] = recoveredOrder.data.fromTokenAddress;
+            tradeToTokenAddresses[i] = recoveredOrder.data.toTokenAddress;
+            tradeFromAmounts[i] = executedFromAmountGross;
             tradeOwners[i] = recoveredOrder.owner;
 
             // Compute ToC fromToken fees (user direct payments) so we can pull net to settlement.
@@ -631,14 +633,14 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                     if ((info.flag & FROM_TOKEN_COMMISSION) == 0) continue;
                     if (info.feeBps == 0) continue;
                     // 精度处理
-                    uint256 feeAmount = (executedSellAmountGross * info.feeBps) / COMMISSION_DENOM;
+                    uint256 feeAmount = (executedFromAmountGross * info.feeBps) / COMMISSION_DENOM;
                     if (feeAmount == 0) continue;
 
                     totalToCFromToken += feeAmount;
                     // Emit fee event during computation (by request).
                     emit CommissionFeePaid(
                         recoveredOrder.uid,
-                        address(recoveredOrder.data.sellToken),
+                        address(recoveredOrder.data.fromTokenAddress),
                         info.referAddress,
                         info.feeBps,
                         feeAmount,
@@ -648,7 +650,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                     require(tocCount < tmpToC.length, "too many ToC fee transfers");
                     tmpToC[tocCount++] = ToCFromTokenTransfer({
                         owner: recoveredOrder.owner,
-                        token: recoveredOrder.data.sellToken,
+                        token: recoveredOrder.data.fromTokenAddress,
                         recipient: info.referAddress,
                         amount: feeAmount
                     });
@@ -662,13 +664,13 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                     if ((info.flag & FROM_TOKEN_COMMISSION) == 0) continue;
                     if (info.feeBps == 0) continue;
 
-                    uint256 feeAmount = (executedSellAmountGross * info.feeBps) / COMMISSION_DENOM;
+                    uint256 feeAmount = (executedFromAmountGross * info.feeBps) / COMMISSION_DENOM;
                     if (feeAmount == 0) continue;
 
                     // Emit fee event during computation (consistent with ToC & toToken fee events).
                     emit CommissionFeePaid(
                         recoveredOrder.uid,
-                        address(recoveredOrder.data.sellToken),
+                        address(recoveredOrder.data.fromTokenAddress),
                         info.referAddress,
                         info.feeBps,
                         feeAmount,
@@ -678,7 +680,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                     require(tobFromCount < tmpToBFrom.length, "too many ToB fee transfers");
                     tmpToBFrom[tobFromCount++] = ToBFromTokenFeeTransfer({
                         orderUid: recoveredOrder.uid,
-                        token: recoveredOrder.data.sellToken,
+                        token: recoveredOrder.data.fromTokenAddress,
                         recipient: info.referAddress,
                         feeBps: info.feeBps,
                         amount: feeAmount,
@@ -708,13 +710,13 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                 bool isSolverToB = (solverFeeInfo.flag & IS_TO_B) != 0;
                 if (!isSolverToB) {
                     uint256 feeAmount =
-                        (executedSellAmountGross * solverFeeInfo.feeBps) / COMMISSION_DENOM;
+                        (executedFromAmountGross * solverFeeInfo.feeBps) / COMMISSION_DENOM;
                     if (feeAmount > 0) {
                         totalToCFromToken += feeAmount;
                         // Emit fee event during computation (by request).
                         emit SolverFeePaid(
                             recoveredOrder.uid,
-                            address(recoveredOrder.data.sellToken),
+                            address(recoveredOrder.data.fromTokenAddress),
                             solverFeeInfo.solverAddr,
                             solverFeeInfo.feeBps,
                             feeAmount,
@@ -724,7 +726,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                         require(tocCount < tmpToC.length, "too many ToC fee transfers");
                         tmpToC[tocCount++] = ToCFromTokenTransfer({
                             owner: recoveredOrder.owner,
-                            token: recoveredOrder.data.sellToken,
+                            token: recoveredOrder.data.fromTokenAddress,
                             recipient: solverFeeInfo.solverAddr,
                             amount: feeAmount
                         });
@@ -733,12 +735,12 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                 // ToB fromToken solver fee is paid pre-swap from settlement balance (sellToken -> solver).
                 if (isSolverToB) {
                     uint256 feeAmount =
-                        (executedSellAmountGross * solverFeeInfo.feeBps) / COMMISSION_DENOM;
+                        (executedFromAmountGross * solverFeeInfo.feeBps) / COMMISSION_DENOM;
                     if (feeAmount > 0) {
                         // Emit fee event during computation (consistent with ToC & toToken fee events).
                         emit SolverFeePaid(
                             recoveredOrder.uid,
-                            address(recoveredOrder.data.sellToken),
+                            address(recoveredOrder.data.fromTokenAddress),
                             solverFeeInfo.solverAddr,
                             solverFeeInfo.feeBps,
                             feeAmount,
@@ -748,7 +750,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                         require(tobFromCount < tmpToBFrom.length, "too many ToB fee transfers");
                         tmpToBFrom[tobFromCount++] = ToBFromTokenFeeTransfer({
                             orderUid: recoveredOrder.uid,
-                            token: recoveredOrder.data.sellToken,
+                            token: recoveredOrder.data.fromTokenAddress,
                             recipient: solverFeeInfo.solverAddr,
                             feeBps: solverFeeInfo.feeBps,
                             amount: feeAmount,
@@ -758,10 +760,10 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                 }
             }
 
-            require(totalToCFromToken <= executedSellAmountGross, "fees exceed sell");
+            require(totalToCFromToken <= executedFromAmountGross, "fees exceed from");
 
             // InTransfers are strictly USER -> Settlement. Pull net after ToC fromToken fees.
-            inTransfer.amount = executedSellAmountGross - totalToCFromToken;
+            inTransfer.amount = executedFromAmountGross - totalToCFromToken;
             require(inCount < tmpIn.length, "too many transfers");
             tmpIn[inCount++] = inTransfer;
 
@@ -774,20 +776,20 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                     if ((info.flag & TO_TOKEN_COMMISSION) == 0) continue;
                     if (info.feeBps == 0) continue;
 
-                    uint256 feeAmount = (executedBuyAmountGross * info.feeBps) / COMMISSION_DENOM;
+                    uint256 feeAmount = (executedToAmountGross * info.feeBps) / COMMISSION_DENOM;
                     if (feeAmount == 0) continue;
                     totalToCommissionAmount += feeAmount;
 
                     TransferLib.Data memory t;
                     t.account = info.referAddress;
-                    t.token = recoveredOrder.data.buyToken;
+                    t.token = recoveredOrder.data.toTokenAddress;
                     t.amount = feeAmount;
                     require(outCount < tmpOut.length, "too many transfers");
                     tmpOut[outCount++] = t;
 
                     emit CommissionFeePaid(
                         recoveredOrder.uid,
-                        address(recoveredOrder.data.buyToken),
+                        address(recoveredOrder.data.toTokenAddress),
                         info.referAddress,
                         info.feeBps,
                         feeAmount,
@@ -802,21 +804,21 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                 (solverFeeInfo.flag & TO_TOKEN_COMMISSION) != 0 &&
                 (solverFeeInfo.flag & FROM_TOKEN_COMMISSION) == 0
             ) {
-                uint256 feeAmount = (executedBuyAmountGross * solverFeeInfo.feeBps) /
+                uint256 feeAmount = (executedToAmountGross * solverFeeInfo.feeBps) /
                     COMMISSION_DENOM;
                 if (feeAmount > 0) {
                     totalToSolverFeeAmount = feeAmount;
 
                     TransferLib.Data memory t;
                     t.account = solverFeeInfo.solverAddr;
-                    t.token = recoveredOrder.data.buyToken;
+                    t.token = recoveredOrder.data.toTokenAddress;
                     t.amount = feeAmount;
                     require(outCount < tmpOut.length, "too many transfers");
                     tmpOut[outCount++] = t;
 
                     emit SolverFeePaid(
                         recoveredOrder.uid,
-                        address(recoveredOrder.data.buyToken),
+                        address(recoveredOrder.data.toTokenAddress),
                         solverFeeInfo.solverAddr,
                         solverFeeInfo.feeBps,
                         feeAmount,
@@ -826,12 +828,12 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             }
 
             require(
-                totalToCommissionAmount + totalToSolverFeeAmount <= executedBuyAmountGross,
-                "fees exceed buy"
+                totalToCommissionAmount + totalToSolverFeeAmount <= executedToAmountGross,
+                "fees exceed to"
             );
 
             // User receives the net buy amount after toToken fees.
-            outTransfer.amount = executedBuyAmountGross - totalToCommissionAmount - totalToSolverFeeAmount;
+            outTransfer.amount = executedToAmountGross - totalToCommissionAmount - totalToSolverFeeAmount;
             require(outCount < tmpOut.length, "too many transfers");
             tradePayoutIndices[i] = outCount;
             tmpOut[outCount++] = outTransfer;
@@ -865,8 +867,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     /// - The order gets over-filled
     ///
     /// @param recoveredOrder The recovered order to process.
-    /// @param sellPrice The price of the order's sell token.
-    /// @param buyPrice The price of the order's buy token.
+    /// @param fromTokenPrice The price of the order's from token.
+    /// @param toTokenPrice The price of the order's to token.
     /// @param executedAmount The portion of the order to execute. This will be
     /// ignored for fill-or-kill orders.
     /// @param inTransfer Memory location for computed executed sell amount
@@ -875,8 +877,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     /// transfer.
     function computeTradeExecution(
         RecoveredOrder memory recoveredOrder,
-        uint256 sellPrice,
-        uint256 buyPrice,
+        uint256 fromTokenPrice,
+        uint256 toTokenPrice,
         uint256 executedAmount,
         TradeLib.SolverFeeInfo calldata solverFeeInfo,
         TransferLib.Data memory inTransfer,
@@ -889,19 +891,19 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         require(order.validTo >= block.timestamp, "order expired");
 
         require(
-            order.sellAmount.mul(sellPrice) >= order.buyAmount.mul(buyPrice),
+            order.fromAmount.mul(fromTokenPrice) >= order.toAmount.mul(toTokenPrice),
             "limit price not respected"
         );
 
-        uint256 executedSellAmount;
-        uint256 executedBuyAmount;
+        uint256 executedFromAmount;
+        uint256 executedToAmount;
         uint256 currentFilledAmount;
 
-        // NOTE: `executedSellAmountGross` is the user's total spend for this trade.
+        // NOTE: `executedFromAmountGross` is the user's total spend for this trade.
         // fromToken commission/solver fee are computed from this base and subtracted
         // for swap amount (net sell).
-        uint256 executedSellAmountGross = order.partiallyFillable ? executedAmount : order.sellAmount;
-        executedSellAmount = executedSellAmountGross;
+        uint256 executedFromAmountGross = order.partiallyFillable ? executedAmount : order.fromAmount;
+        executedFromAmount = executedFromAmountGross;
 
         // Compute fromToken referral fee amount based on executedSellAmount.
         uint256 totalFromCommission = 0;
@@ -909,7 +911,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             OrderLib.CommissionInfo memory info = order.commissionInfos[i];
             if (info.feeBps == 0) continue;
             if ((info.flag & FROM_TOKEN_COMMISSION) == 0) continue;
-            totalFromCommission += (executedSellAmount * info.feeBps) / COMMISSION_DENOM;
+            totalFromCommission += (executedFromAmount * info.feeBps) / COMMISSION_DENOM;
         }
 
         // Compute fromToken solver fee amount based on executedSellAmount.
@@ -919,22 +921,22 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             (solverFeeInfo.flag & FROM_TOKEN_COMMISSION) != 0 &&
             (solverFeeInfo.flag & TO_TOKEN_COMMISSION) == 0
         ) {
-            totalFromSolverFee = (executedSellAmount * solverFeeInfo.feeBps) / COMMISSION_DENOM;
+            totalFromSolverFee = (executedFromAmount * solverFeeInfo.feeBps) / COMMISSION_DENOM;
         }
 
         require(
-            totalFromCommission + totalFromSolverFee <= executedSellAmount,
-            "fees exceed sell"
+            totalFromCommission + totalFromSolverFee <= executedFromAmount,
+            "fees exceed from"
         );
 
         // Use net sell amount for amountOut calculation when fromToken fees apply.
-        uint256 netSellForSwap = executedSellAmount - totalFromCommission - totalFromSolverFee;
+        uint256 netFromAmountForSwap = executedFromAmount - totalFromCommission - totalFromSolverFee;
 
-        executedBuyAmount = netSellForSwap.mul(sellPrice).ceilDiv(buyPrice);
+        executedToAmount = netFromAmountForSwap.mul(fromTokenPrice).ceilDiv(toTokenPrice);
 
-        currentFilledAmount = filledAmount[orderUid].add(executedSellAmount);
+        currentFilledAmount = filledAmount[orderUid].add(executedFromAmount);
         require(
-            currentFilledAmount <= order.sellAmount,
+            currentFilledAmount <= order.fromAmount,
             "order filled"
         );
 
@@ -942,8 +944,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
         // InTransfer: USER -> Settlement (gross spend).
         inTransfer.account = recoveredOrder.owner;
-        inTransfer.token = order.sellToken;
-        inTransfer.amount = executedSellAmount;
+        inTransfer.token = order.fromTokenAddress;
+        inTransfer.amount = executedFromAmount;
 
         // 这里的 outTransfer.amount 是按清算价推导出来的 “基准买入量 / gross buy amount（未扣 toToken 费用、未加 surplus）”
         // 不是 swap 实际最终产出（实际产出要等 interactions[1] 执行后才知道），更不是用户最终到手（之后会发生两次改写/增量）
@@ -951,8 +953,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         // 2) In settle(), _applySurplus may add extra buyToken to the user (emitted in Trade event).
         // OutTransfer: Settlement -> receiver (gross buy amount; fees/surplus may adjust later).
         outTransfer.account = recoveredOrder.receiver;
-        outTransfer.token = order.buyToken;
-        outTransfer.amount = executedBuyAmount;
+        outTransfer.token = order.toTokenAddress;
+        outTransfer.amount = executedToAmount;
     }
 
     /// @dev Execute a list of arbitrary contract calls from this contract.
