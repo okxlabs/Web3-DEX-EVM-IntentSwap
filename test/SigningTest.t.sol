@@ -177,11 +177,11 @@ contract SigningTest is Test {
 
     function _createBasicOrder() internal view returns (OrderLib.Data memory order) {
         order = OrderLib.Data({
-            sellToken: IERC20(address(tokenA)),
-            buyToken: IERC20(address(tokenB)),
+            fromTokenAddress: IERC20(address(tokenA)),
+            toTokenAddress: IERC20(address(tokenB)),
             receiver: address(0),
-            sellAmount: 1000e18,
-            buyAmount: 900e18,
+            fromAmount: 1000e18,
+            toAmount: 900e18,
             validTo: uint32(block.timestamp + 1 hours),
             appData: bytes32(0),
             kind: OrderLib.KIND_SELL,

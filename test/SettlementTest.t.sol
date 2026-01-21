@@ -104,8 +104,8 @@ contract SettlementTest is Test {
         trades[0] = _createBasicTrade(
             trader1,
             trader1PrivateKey,
-            0, // sellTokenIndex
-            1, // buyTokenIndex
+            0, // fromTokenIndex
+            1, // toTokenIndex
             100 ether, // sellAmount
             100 ether  // buyAmount
         );
@@ -599,16 +599,16 @@ contract SettlementTest is Test {
     function _createBasicTrade(
         address trader,
         uint256 privateKey,
-        uint256 sellTokenIndex,
-        uint256 buyTokenIndex,
+        uint256 fromTokenIndex,
+        uint256 toTokenIndex,
         uint256 sellAmount,
         uint256 buyAmount
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.sellTokenIndex = sellTokenIndex;
-        trade.buyTokenIndex = buyTokenIndex;
+        trade.fromTokenIndex = fromTokenIndex;
+        trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0); // Same as owner
-        trade.sellAmount = sellAmount;
-        trade.buyAmount = buyAmount;
+        trade.fromAmount = sellAmount;
+        trade.toAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0; // Sell order, fill-or-kill, EIP-712
@@ -625,19 +625,19 @@ contract SettlementTest is Test {
     function _createTradeWithFromTokenCommission(
         address trader,
         uint256 privateKey,
-        uint256 sellTokenIndex,
-        uint256 buyTokenIndex,
+        uint256 fromTokenIndex,
+        uint256 toTokenIndex,
         uint256 sellAmount,
         uint256 buyAmount,
         address referral,
         uint256 feeBps,
         uint256 flag
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.sellTokenIndex = sellTokenIndex;
-        trade.buyTokenIndex = buyTokenIndex;
+        trade.fromTokenIndex = fromTokenIndex;
+        trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.sellAmount = sellAmount;
-        trade.buyAmount = buyAmount;
+        trade.fromAmount = sellAmount;
+        trade.toAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0;
@@ -661,18 +661,18 @@ contract SettlementTest is Test {
     function _createTradeWithToTokenCommission(
         address trader,
         uint256 privateKey,
-        uint256 sellTokenIndex,
-        uint256 buyTokenIndex,
+        uint256 fromTokenIndex,
+        uint256 toTokenIndex,
         uint256 sellAmount,
         uint256 buyAmount,
         address referral,
         uint256 feeBps
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.sellTokenIndex = sellTokenIndex;
-        trade.buyTokenIndex = buyTokenIndex;
+        trade.fromTokenIndex = fromTokenIndex;
+        trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.sellAmount = sellAmount;
-        trade.buyAmount = buyAmount;
+        trade.fromAmount = sellAmount;
+        trade.toAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0;
@@ -696,19 +696,19 @@ contract SettlementTest is Test {
     function _createTradeWithSolverFee(
         address trader,
         uint256 privateKey,
-        uint256 sellTokenIndex,
-        uint256 buyTokenIndex,
+        uint256 fromTokenIndex,
+        uint256 toTokenIndex,
         uint256 sellAmount,
         uint256 buyAmount,
         address solverAddr,
         uint256 feeBps,
         uint256 flag
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.sellTokenIndex = sellTokenIndex;
-        trade.buyTokenIndex = buyTokenIndex;
+        trade.fromTokenIndex = fromTokenIndex;
+        trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.sellAmount = sellAmount;
-        trade.buyAmount = buyAmount;
+        trade.fromAmount = sellAmount;
+        trade.toAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0;
@@ -726,16 +726,16 @@ contract SettlementTest is Test {
     function _createExpiredTrade(
         address trader,
         uint256 privateKey,
-        uint256 sellTokenIndex,
-        uint256 buyTokenIndex,
+        uint256 fromTokenIndex,
+        uint256 toTokenIndex,
         uint256 sellAmount,
         uint256 buyAmount
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.sellTokenIndex = sellTokenIndex;
-        trade.buyTokenIndex = buyTokenIndex;
+        trade.fromTokenIndex = fromTokenIndex;
+        trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.sellAmount = sellAmount;
-        trade.buyAmount = buyAmount;
+        trade.fromAmount = sellAmount;
+        trade.toAmount = buyAmount;
         trade.validTo = uint32(block.timestamp - 1); // Expired
         trade.appData = bytes32(0);
         trade.flags = 0;
@@ -755,11 +755,11 @@ contract SettlementTest is Test {
     ) internal view returns (bytes memory) {
         // Build order struct
         OrderLib.Data memory order;
-        order.sellToken = IERC20(address(tokenA));
-        order.buyToken = IERC20(address(tokenB));
+        order.fromTokenAddress = IERC20(address(tokenA));
+        order.toTokenAddress = IERC20(address(tokenB));
         order.receiver = trade.receiver;
-        order.sellAmount = trade.sellAmount;
-        order.buyAmount = trade.buyAmount;
+        order.fromAmount = trade.fromAmount;
+        order.toAmount = trade.toAmount;
         order.validTo = trade.validTo;
         order.appData = trade.appData;
         order.kind = OrderLib.KIND_SELL;

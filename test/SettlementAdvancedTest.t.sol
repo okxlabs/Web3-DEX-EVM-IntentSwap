@@ -523,16 +523,16 @@ contract SettlementAdvancedTest is Test {
 
     function _createBasicTrade(
         uint256 privateKey,
-        uint256 sellTokenIndex,
-        uint256 buyTokenIndex,
+        uint256 fromTokenIndex,
+        uint256 toTokenIndex,
         uint256 sellAmount,
         uint256 buyAmount
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.sellTokenIndex = sellTokenIndex;
-        trade.buyTokenIndex = buyTokenIndex;
+        trade.fromTokenIndex = fromTokenIndex;
+        trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.sellAmount = sellAmount;
-        trade.buyAmount = buyAmount;
+        trade.fromAmount = sellAmount;
+        trade.toAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0;
@@ -544,29 +544,29 @@ contract SettlementAdvancedTest is Test {
 
     function _createBasicTradeWithBuyToken(
         uint256 privateKey,
-        uint256 sellTokenIndex,
-        uint256 buyTokenIndex,
+        uint256 fromTokenIndex,
+        uint256 toTokenIndex,
         uint256 sellAmount,
         uint256 buyAmount
     ) internal view returns (TradeLib.Data memory trade) {
-        trade = _createBasicTrade(privateKey, sellTokenIndex, buyTokenIndex, sellAmount, buyAmount);
+        trade = _createBasicTrade(privateKey, fromTokenIndex, toTokenIndex, sellAmount, buyAmount);
         // Re-sign with correct tokens
-        trade.signature = _signOrderWithTokens(trade, privateKey, buyTokenIndex);
+        trade.signature = _signOrderWithTokens(trade, privateKey, toTokenIndex);
     }
 
     function _createPartialTrade(
         uint256 privateKey,
-        uint256 sellTokenIndex,
-        uint256 buyTokenIndex,
+        uint256 fromTokenIndex,
+        uint256 toTokenIndex,
         uint256 sellAmount,
         uint256 buyAmount,
         uint256 executedAmount
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.sellTokenIndex = sellTokenIndex;
-        trade.buyTokenIndex = buyTokenIndex;
+        trade.fromTokenIndex = fromTokenIndex;
+        trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.sellAmount = sellAmount;
-        trade.buyAmount = buyAmount;
+        trade.fromAmount = sellAmount;
+        trade.toAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0x02; // partiallyFillable = true
@@ -578,17 +578,17 @@ contract SettlementAdvancedTest is Test {
 
     function _createTradeWithCommissions(
         uint256 privateKey,
-        uint256 sellTokenIndex,
-        uint256 buyTokenIndex,
+        uint256 fromTokenIndex,
+        uint256 toTokenIndex,
         uint256 sellAmount,
         uint256 buyAmount,
         OrderLib.CommissionInfo[] memory commissions
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.sellTokenIndex = sellTokenIndex;
-        trade.buyTokenIndex = buyTokenIndex;
+        trade.fromTokenIndex = fromTokenIndex;
+        trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.sellAmount = sellAmount;
-        trade.buyAmount = buyAmount;
+        trade.fromAmount = sellAmount;
+        trade.toAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0;
@@ -600,8 +600,8 @@ contract SettlementAdvancedTest is Test {
 
     function _createTradeWithCommissionsAndSolverFee(
         uint256 privateKey,
-        uint256 sellTokenIndex,
-        uint256 buyTokenIndex,
+        uint256 fromTokenIndex,
+        uint256 toTokenIndex,
         uint256 sellAmount,
         uint256 buyAmount,
         OrderLib.CommissionInfo[] memory commissions,
@@ -609,11 +609,11 @@ contract SettlementAdvancedTest is Test {
         uint256 solverFeeBps,
         uint256 solverFeeFlag
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.sellTokenIndex = sellTokenIndex;
-        trade.buyTokenIndex = buyTokenIndex;
+        trade.fromTokenIndex = fromTokenIndex;
+        trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.sellAmount = sellAmount;
-        trade.buyAmount = buyAmount;
+        trade.fromAmount = sellAmount;
+        trade.toAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0;
@@ -625,19 +625,19 @@ contract SettlementAdvancedTest is Test {
 
     function _createTradeWithSolverFee(
         uint256 privateKey,
-        uint256 sellTokenIndex,
-        uint256 buyTokenIndex,
+        uint256 fromTokenIndex,
+        uint256 toTokenIndex,
         uint256 sellAmount,
         uint256 buyAmount,
         address solverAddr,
         uint256 feeBps,
         uint256 flag
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.sellTokenIndex = sellTokenIndex;
-        trade.buyTokenIndex = buyTokenIndex;
+        trade.fromTokenIndex = fromTokenIndex;
+        trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.sellAmount = sellAmount;
-        trade.buyAmount = buyAmount;
+        trade.fromAmount = sellAmount;
+        trade.toAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0;
@@ -649,11 +649,11 @@ contract SettlementAdvancedTest is Test {
 
     function _signOrder(TradeLib.Data memory trade, uint256 privateKey) internal view returns (bytes memory) {
         OrderLib.Data memory order;
-        order.sellToken = IERC20(address(tokenA));
-        order.buyToken = IERC20(address(tokenB));
+        order.fromTokenAddress = IERC20(address(tokenA));
+        order.toTokenAddress = IERC20(address(tokenB));
         order.receiver = trade.receiver;
-        order.sellAmount = trade.sellAmount;
-        order.buyAmount = trade.buyAmount;
+        order.fromAmount = trade.fromAmount;
+        order.toAmount = trade.toAmount;
         order.validTo = trade.validTo;
         order.appData = trade.appData;
         order.kind = OrderLib.KIND_SELL;
@@ -668,14 +668,14 @@ contract SettlementAdvancedTest is Test {
     function _signOrderWithTokens(
         TradeLib.Data memory trade,
         uint256 privateKey,
-        uint256 buyTokenIndex
+        uint256 toTokenIndex
     ) internal view returns (bytes memory) {
         OrderLib.Data memory order;
-        order.sellToken = IERC20(address(tokenA));
-        order.buyToken = buyTokenIndex == 2 ? IERC20(address(tokenC)) : IERC20(address(tokenB));
+        order.fromTokenAddress = IERC20(address(tokenA));
+        order.toTokenAddress = toTokenIndex == 2 ? IERC20(address(tokenC)) : IERC20(address(tokenB));
         order.receiver = trade.receiver;
-        order.sellAmount = trade.sellAmount;
-        order.buyAmount = trade.buyAmount;
+        order.fromAmount = trade.fromAmount;
+        order.toAmount = trade.toAmount;
         order.validTo = trade.validTo;
         order.appData = trade.appData;
         order.kind = OrderLib.KIND_SELL;
