@@ -86,4 +86,16 @@ library SettlementTypes {
         uint256 trimTotal;
         uint256 receiverTotal;
     }
+
+    /// @dev Context for surplus distribution computation.
+    /// @notice Encapsulates all per-token statistics to avoid stack-too-deep errors.
+    struct SurplusContext {
+        IERC20[] tokens;          // Unique tokens in the batch
+        uint256[] sumBase;        // Sum of user payout base amounts per token
+        uint256[] counts;         // Number of payouts per token
+        uint256[] tokenIdx;       // Token index for each trade
+        uint256[] trimTotals;     // Surplus fee totals per token
+        uint256[] userTotals;     // User surplus totals per token
+        uint256 tokenCount;       // Number of unique tokens
+    }
 }
