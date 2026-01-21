@@ -31,6 +31,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
     // ============ Constants ============
 
+    /// @dev Use FeeLib.COMMISSION_DENOM for consistency - kept here for local gas optimization
     uint256 private constant COMMISSION_DENOM = 1e9;
 
     // ============ Immutables ============
@@ -207,16 +208,19 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             trade.executedAmount, trade.solverFeeInfo
         );
 
-        // Step 3: Process fromToken fees
-        uint256 netInAmount = _processFromTokenFees(order, fromGross, trade.solverFeeInfo, builder);
+        // Step 3: Validate fee config once (avoid duplicate validation)
+        FeeLib.FeeConfig memory feeConfig = _getValidatedFeeConfig(order.data.commissionInfos);
 
-        // Step 4: Process toToken fees and add user payout
-        uint256 userPayoutIndex = _processToTokenFeesAndPayout(order, toGross, trade.solverFeeInfo, builder);
+        // Step 4: Process fromToken fees
+        uint256 netInAmount = _processFromTokenFees(order, fromGross, trade.solverFeeInfo, builder, feeConfig);
 
-        // Step 5: Add main pull transfer
+        // Step 5: Process toToken fees and add user payout
+        uint256 userPayoutIndex = _processToTokenFeesAndPayout(order, toGross, trade.solverFeeInfo, builder, feeConfig);
+
+        // Step 6: Add main pull transfer
         _addInTransfer(builder, order.owner, order.data.fromTokenAddress, netInAmount);
 
-        // Step 6: Store trade info
+        // Step 7: Store trade info
         tradeInfos[tradeIndex] = SettlementTypes.TradeInfo({
             orderUid: order.uid,
             owner: order.owner,
@@ -267,14 +271,10 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         RecoveredOrder memory order,
         uint256 fromGross,
         TradeLib.SolverFeeInfo calldata solverFeeInfo,
-        SettlementTypes.TransferBuilder memory builder
+        SettlementTypes.TransferBuilder memory builder,
+        FeeLib.FeeConfig memory config
     ) internal returns (uint256 netInAmount) {
         OrderLib.CommissionInfo[] memory infos = order.data.commissionInfos;
-        FeeLib.FeeConfig memory config;
-        if (infos.length > 0) {
-            config = FeeLib.validateCommissionInfos(infos);
-        }
-
         uint256 tocTotal = 0;
 
         // Process commission fees if fromToken
@@ -311,14 +311,10 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         RecoveredOrder memory order,
         uint256 toGross,
         TradeLib.SolverFeeInfo calldata solverFeeInfo,
-        SettlementTypes.TransferBuilder memory builder
+        SettlementTypes.TransferBuilder memory builder,
+        FeeLib.FeeConfig memory config
     ) internal returns (uint256 userPayoutIndex) {
         OrderLib.CommissionInfo[] memory infos = order.data.commissionInfos;
-        FeeLib.FeeConfig memory config;
-        if (infos.length > 0) {
-            config = FeeLib.validateCommissionInfos(infos);
-        }
-
         uint256 totalFees = 0;
 
         // Process commission fees if toToken
@@ -341,6 +337,20 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         // Add user payout
         userPayoutIndex = builder.outCount;
         _addOutTransfer(builder, order.receiver, order.data.toTokenAddress, toGross - totalFees);
+    }
+
+    // ============================================================================
+    // FEE CONFIG HELPERS
+    // ============================================================================
+
+    /// @dev Validates commission infos once and returns fee config.
+    /// @notice Centralizes fee config validation to avoid duplicate calls.
+    function _getValidatedFeeConfig(
+        OrderLib.CommissionInfo[] memory infos
+    ) private pure returns (FeeLib.FeeConfig memory config) {
+        if (infos.length > 0) {
+            config = FeeLib.validateCommissionInfos(infos);
+        }
     }
 
     // ============================================================================
