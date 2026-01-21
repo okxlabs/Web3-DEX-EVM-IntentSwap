@@ -614,6 +614,17 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                 (isFrom, isCommissionToB) = _validateCommissionInfos(infos);
             }
 
+            // Enforce fee direction consistency:
+            // - If referral commission is effectively enabled (any feeBps > 0), then solver fee must use the same direction.
+            // - If referral is not charging (no commission infos or all feeBps == 0), solver may choose either direction.
+            bool hasReferralFee = false;
+            for (uint256 j = 0; j < infos.length; j++) {
+                if (infos[j].feeBps > 0) {
+                    hasReferralFee = true;
+                    break;
+                }
+            }
+
             if (isFrom && !isCommissionToB) {
                 for (uint256 j = 0; j < infos.length; j++) {
                     OrderLib.CommissionInfo memory info = infos[j];
@@ -677,6 +688,18 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             }
 
             TradeLib.SolverFeeInfo calldata solverFeeInfo = trade.solverFeeInfo;
+            if (solverFeeInfo.feeBps > 0) {
+                bool solverIsFrom = (solverFeeInfo.flag & FROM_TOKEN_COMMISSION) != 0;
+                bool solverIsTo = (solverFeeInfo.flag & TO_TOKEN_COMMISSION) != 0;
+                require(!(solverIsFrom && solverIsTo), "invalid solver fee direction");
+                require(solverIsFrom || solverIsTo, "missing solver fee direction");
+                if (hasReferralFee) {
+                    require(
+                        (isFrom && solverIsFrom) || (!isFrom && solverIsTo),
+                        "solver/referral fee direction mismatch"
+                    );
+                }
+            }
             if (
                 solverFeeInfo.feeBps > 0 &&
                 (solverFeeInfo.flag & FROM_TOKEN_COMMISSION) != 0 &&
