@@ -87,60 +87,60 @@ library FeeLib {
 
     /// @notice Computes total fromToken commission fees.
     /// @param infos Commission info array.
-    /// @param sellAmountGross Gross sell amount (fee calculation base).
+    /// @param fromAmountGross Gross fromAmount (fee calculation base).
     /// @return totalFee Total fromToken commission fee.
     function computeFromTokenCommissionFees(
         OrderLib.CommissionInfo[] memory infos,
-        uint256 sellAmountGross
+        uint256 fromAmountGross
     ) internal pure returns (uint256 totalFee) {
         for (uint256 i = 0; i < infos.length; i++) {
             if ((infos[i].flag & FROM_TOKEN_COMMISSION) == 0) continue;
-            totalFee += calculateFee(sellAmountGross, infos[i].feeBps);
+            totalFee += calculateFee(fromAmountGross, infos[i].feeBps);
         }
     }
 
     /// @notice Computes total toToken commission fees.
     /// @param infos Commission info array.
-    /// @param buyAmountGross Gross buy amount (fee calculation base).
+    /// @param toAmountGross Gross toAmount (fee calculation base).
     /// @return totalFee Total toToken commission fee.
     function computeToTokenCommissionFees(
         OrderLib.CommissionInfo[] memory infos,
-        uint256 buyAmountGross
+        uint256 toAmountGross
     ) internal pure returns (uint256 totalFee) {
         for (uint256 i = 0; i < infos.length; i++) {
             if ((infos[i].flag & TO_TOKEN_COMMISSION) == 0) continue;
-            totalFee += calculateFee(buyAmountGross, infos[i].feeBps);
+            totalFee += calculateFee(toAmountGross, infos[i].feeBps);
         }
     }
 
     /// @notice Computes solver fee for fromToken side.
     /// @param solverFeeInfo Solver fee configuration.
-    /// @param sellAmountGross Gross sell amount.
+    /// @param fromAmountGross Gross fromAmount.
     /// @return fee Computed solver fee (0 if not applicable).
     function computeFromTokenSolverFee(
         TradeLib.SolverFeeInfo calldata solverFeeInfo,
-        uint256 sellAmountGross
+        uint256 fromAmountGross
     ) internal pure returns (uint256 fee) {
         if (solverFeeInfo.feeBps == 0) return 0;
         if ((solverFeeInfo.flag & FROM_TOKEN_COMMISSION) == 0) return 0;
         if ((solverFeeInfo.flag & TO_TOKEN_COMMISSION) != 0) return 0;
 
-        fee = calculateFee(sellAmountGross, solverFeeInfo.feeBps);
+        fee = calculateFee(fromAmountGross, solverFeeInfo.feeBps);
     }
 
     /// @notice Computes solver fee for toToken side.
     /// @param solverFeeInfo Solver fee configuration.
-    /// @param buyAmountGross Gross buy amount.
+    /// @param toAmountGross Gross toAmount.
     /// @return fee Computed solver fee (0 if not applicable).
     function computeToTokenSolverFee(
         TradeLib.SolverFeeInfo calldata solverFeeInfo,
-        uint256 buyAmountGross
+        uint256 toAmountGross
     ) internal pure returns (uint256 fee) {
         if (solverFeeInfo.feeBps == 0) return 0;
         if ((solverFeeInfo.flag & TO_TOKEN_COMMISSION) == 0) return 0;
         if ((solverFeeInfo.flag & FROM_TOKEN_COMMISSION) != 0) return 0;
 
-        fee = calculateFee(buyAmountGross, solverFeeInfo.feeBps);
+        fee = calculateFee(toAmountGross, solverFeeInfo.feeBps);
     }
 
     /// @notice Checks if solver fee is for ToB fund-flow.

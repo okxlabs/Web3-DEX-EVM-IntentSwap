@@ -51,9 +51,9 @@ library SettlementTypes {
     struct TradeInfo {
         bytes orderUid;
         address owner;
-        IERC20 sellToken;
-        IERC20 buyToken;
-        uint256 sellAmount;
+        IERC20 fromTokenAddress;
+        IERC20 toTokenAddress;
+        uint256 fromAmount;
         uint256 payoutIndex;
     }
 
