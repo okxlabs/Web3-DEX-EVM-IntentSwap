@@ -133,12 +133,19 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     );
 
     event SurplusFeePaid(
-        bytes orderUID,
         address indexed token,
         address indexed trimAddress,
         uint256 feeBps,
         uint256 feeAmount,
         uint256 flag
+    );
+
+    event SurplusFeeUserPaid(
+        bytes orderUID,
+        address indexed token,
+        address indexed userAddress,
+        uint256 feeBps,
+        uint256 feeAmount
     );
 
     constructor(Authentication authenticator_, address tokenApproveProxy_) {
@@ -398,6 +405,13 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             if (userExtra > 0) {
                 bonusPerOutTransfer[payoutIndex] += userExtra;
                 require(token.transfer(p.account, userExtra), "transfer failed");
+                emit SurplusFeeUserPaid(
+                    tradeOrderUids[i],
+                    address(token),
+                    p.account,
+                    info.feeBps,
+                    userExtra
+                );
             }
 
             if (trimShare > 0) {
@@ -406,7 +420,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                     : info.trimReceiver;
                 require(token.transfer(trimReceiver, trimShare), "transfer failed");
                 emit SurplusFeePaid(
-                    tradeOrderUids[i],
                     address(token),
                     trimReceiver,
                     info.feeBps,
