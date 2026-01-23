@@ -9,8 +9,8 @@ import "./TransferLib.sol";
 library SettlementTypes {
     // ============ Fee Transfer Types ============
 
-    /// @dev ToC fromToken direct transfer (USER -> referral/solver).
-    struct ToCFromTokenTransfer {
+    /// @dev ToC fromToken fee transfer (USER -> referral/solver, pre-swap).
+    struct ToCFromTokenFeeTransfer {
         address owner;
         IERC20 token;
         address recipient;
@@ -41,7 +41,7 @@ library SettlementTypes {
     /// @dev Complete result of trade execution computation.
     struct ExecutionResult {
         TransferLib.Data[] inTransfers;
-        ToCFromTokenTransfer[] tocFromTokenTransfers;
+        ToCFromTokenFeeTransfer[] tocFromTokenFeeTransfers;
         ToBFromTokenFeeTransfer[] tobFromTokenFeeTransfers;
         TransferLib.Data[] outTransfers;
         TradeInfo[] tradeInfos;
@@ -70,11 +70,11 @@ library SettlementTypes {
     struct TransferBuilder {
         TransferLib.Data[] inTransfers;
         TransferLib.Data[] outTransfers;
-        ToCFromTokenTransfer[] tocTransfers;
+        ToCFromTokenFeeTransfer[] tocFromTransfers;
         ToBFromTokenFeeTransfer[] tobFromTransfers;
         uint256 inCount;
         uint256 outCount;
-        uint256 tocCount;
+        uint256 tocFromCount;
         uint256 tobFromCount;
     }
 

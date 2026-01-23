@@ -127,7 +127,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         SettlementTypes.ExecutionResult memory result = _computeAllTransfers(tokens, clearingPrices, trades);
 
         // Phase 3: Execute fund pulls (USER -> Settlement/recipients)
-        _executeFundPulls(result.tocFromTokenTransfers, result.inTransfers);
+        _executeFundPulls(result.tocFromTokenFeeTransfers, result.inTransfers);
 
         // Phase 4: Execute ToB fromToken fees (Settlement ->ToB Fee recipients)
         _executeTransfers(result.tobFromTokenFeeTransfers);
@@ -185,7 +185,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
         result.inTransfers = _finalizeArray(builder.inTransfers, builder.inCount);
         result.outTransfers = _finalizeArray(builder.outTransfers, builder.outCount);
-        result.tocFromTokenTransfers = _finalizeToCArray(builder.tocTransfers, builder.tocCount);
+        result.tocFromTokenFeeTransfers = _finalizeToCArray(builder.tocFromTransfers, builder.tocFromCount);
         result.tobFromTokenFeeTransfers = _finalizeToBArray(builder.tobFromTransfers, builder.tobFromCount);
     }
 
@@ -360,7 +360,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     function _initTransferBuilder(uint256 tradeCount) private pure returns (SettlementTypes.TransferBuilder memory b) {
         b.inTransfers = new TransferLib.Data[](tradeCount);
         b.outTransfers = new TransferLib.Data[](tradeCount * 5);
-        b.tocTransfers = new SettlementTypes.ToCFromTokenTransfer[](tradeCount * 4);
+        b.tocFromTransfers = new SettlementTypes.ToCFromTokenFeeTransfer[](tradeCount * 4);
         b.tobFromTransfers = new SettlementTypes.ToBFromTokenFeeTransfer[](tradeCount * 4);
     }
 
@@ -373,7 +373,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     }
 
     function _addToCTransfer(SettlementTypes.TransferBuilder memory b, address owner, IERC20 token, address recipient, uint256 amount) private pure {
-        b.tocTransfers[b.tocCount++] = SettlementTypes.ToCFromTokenTransfer(owner, token, recipient, amount);
+        b.tocFromTransfers[b.tocFromCount++] = SettlementTypes.ToCFromTokenFeeTransfer(owner, token, recipient, amount);
     }
 
     function _addToBFromTransfer(SettlementTypes.TransferBuilder memory b, bytes memory uid, IERC20 token, address recipient, uint256 feeBps, uint256 amount, uint256 flag) private pure {
@@ -453,14 +453,14 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
     /// @dev Executes fund pulls from users.
     function _executeFundPulls(
-        SettlementTypes.ToCFromTokenTransfer[] memory tocTransfers,
+        SettlementTypes.ToCFromTokenFeeTransfer[] memory tocFromTransfers,
         TransferLib.Data[] memory inTransfers
     ) private {
         ITokenApproveProxy proxy = ITokenApproveProxy(tokenApproveProxy);
 
         // ToC direct payments (USER -> recipient)
-        for (uint256 i = 0; i < tocTransfers.length; i++) {
-            SettlementTypes.ToCFromTokenTransfer memory t = tocTransfers[i];
+        for (uint256 i = 0; i < tocFromTransfers.length; i++) {
+            SettlementTypes.ToCFromTokenFeeTransfer memory t = tocFromTransfers[i];
             if (t.amount == 0) continue;
             _requireNotNativeETH(t.token);
             proxy.claimTokens(address(t.token), t.owner, t.recipient, t.amount);
@@ -714,8 +714,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         for (uint256 i = 0; i < len; i++) dst[i] = src[i];
     }
 
-    function _finalizeToCArray(SettlementTypes.ToCFromTokenTransfer[] memory src, uint256 len) private pure returns (SettlementTypes.ToCFromTokenTransfer[] memory dst) {
-        dst = new SettlementTypes.ToCFromTokenTransfer[](len);
+    function _finalizeToCArray(SettlementTypes.ToCFromTokenFeeTransfer[] memory src, uint256 len) private pure returns (SettlementTypes.ToCFromTokenFeeTransfer[] memory dst) {
+        dst = new SettlementTypes.ToCFromTokenFeeTransfer[](len);
         for (uint256 i = 0; i < len; i++) dst[i] = src[i];
     }
 
