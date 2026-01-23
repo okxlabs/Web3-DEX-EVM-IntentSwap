@@ -84,6 +84,13 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         uint256 flag
     );
 
+    event SurplusFeeUserPaid(
+        bytes orderUID,
+        address indexed token,
+        address indexed userAddress,
+        uint256 feeAmount
+    );
+
     // ============ Constructor ============
 
     constructor(Authentication authenticator_, address tokenApproveProxy_) {
@@ -611,7 +618,16 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             distUser[tIdx] += userShare;
             distTrim[tIdx] += trimShare;
 
-            _transferSurplusShares(token, outTransfers[payIdx].account, userShare, trimShare, surplusInfo, bonuses, payIdx);
+            _transferSurplusShares(
+                tradeInfos[i].orderUid,
+                token,
+                outTransfers[payIdx].account,
+                userShare,
+                trimShare,
+                surplusInfo,
+                bonuses,
+                payIdx
+            );
         }
     }
 
@@ -638,6 +654,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
     /// @dev Transfers surplus shares to user and trim receiver.
     function _transferSurplusShares(
+        bytes memory orderUid,
         IERC20 token,
         address userAccount,
         uint256 userShare,
@@ -649,6 +666,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         if (userShare > 0) {
             bonuses[payIdx] += userShare;
             _safeTransfer(token, userAccount, userShare);
+            emit SurplusFeeUserPaid(orderUid, address(token), userAccount, userShare);
         }
 
         if (trimShare > 0) {
