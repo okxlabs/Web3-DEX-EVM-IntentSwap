@@ -215,8 +215,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             trade.executedAmount, trade.solverFeeInfo
         );
 
-        // Step 3: Validate fee config once (avoid duplicate validation)
-        FeeLib.FeeConfig memory feeConfig = _getValidatedFeeConfig(order.data.commissionInfos);
+        // Step 3: Validate fee config once and enforce solver/referral fee direction consistency.
+        FeeLib.FeeConfig memory feeConfig = _getValidatedFeeConfig(order.data.commissionInfos, trade.solverFeeInfo);
 
         // Step 4: Process fromToken fees
         uint256 netInAmount = _processFromTokenFees(order, fromGross, trade.solverFeeInfo, builder, feeConfig);
@@ -353,10 +353,37 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     /// @dev Validates commission infos once and returns fee config.
     /// @notice Centralizes fee config validation to avoid duplicate calls.
     function _getValidatedFeeConfig(
-        OrderLib.CommissionInfo[] memory infos
+        OrderLib.CommissionInfo[] memory infos,
+        TradeLib.SolverFeeInfo calldata solverFeeInfo
     ) private pure returns (FeeLib.FeeConfig memory config) {
+        bool hasReferralFee = false;
+        for (uint256 i = 0; i < infos.length; i++) {
+            if (infos[i].feeBps > 0) {
+                hasReferralFee = true;
+                break;
+            }
+        }
+
         if (infos.length > 0) {
             config = FeeLib.validateCommissionInfos(infos);
+        }
+
+        // No solver fee => nothing to validate.
+        if (solverFeeInfo.feeBps == 0) return config;
+
+        bool solverIsFrom = (solverFeeInfo.flag & FeeLib.FROM_TOKEN_COMMISSION) != 0;
+        bool solverIsTo = (solverFeeInfo.flag & FeeLib.TO_TOKEN_COMMISSION) != 0;
+
+        // Solver fee must specify exactly one direction bit.
+        require(!(solverIsFrom && solverIsTo), "invalid solver fee direction");
+        require(solverIsFrom || solverIsTo, "missing solver fee direction");
+
+        // When referral fee is effectively enabled, enforce same direction.
+        if (hasReferralFee) {
+            require(
+                (config.isFromToken && solverIsFrom) || (!config.isFromToken && solverIsTo),
+                "solver/referral fee direction mismatch"
+            );
         }
     }
 
