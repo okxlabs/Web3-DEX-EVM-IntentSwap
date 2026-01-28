@@ -156,22 +156,13 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         _distributeSurplusAndEmitEvents(result.outTransfers, result.tradeInfos, surplusFeeInfo);
 
         // Phase 8: Refund any remaining fromToken balance to users (pro-rata by netFromForSwap).
+        // NOTE: We intentionally do NOT snapshot balances; surplus/refund use current balanceOf(address(this)) (pollution accepted).
         _refundFromTokenResiduals(result.tradeInfos);
 
         // Phase 9: Post-settlement interactions (cleanup-only)
-        _executePostInteractions(interactions[2]);
+        _executeInteractions(interactions[2]);
 
         emit Settlement(msg.sender, settleId);
-    }
-
-    /// @dev Executes post interactions.
-    function _executePostInteractions(InteractionLib.Data[] calldata interactions) private {
-        for (uint256 i = 0; i < interactions.length; ++i) {
-            InteractionLib.Data calldata ix = interactions[i];
-            require(ix.target == address(this), "post interaction must target self");
-            InteractionLib.execute(ix);
-            emit Interaction(ix.target, ix.value, InteractionLib.selector(ix));
-        }
     }
 
     /// @dev Refunds this batch's fromToken residual to users, pro-rata by netFromForSwap.
@@ -475,7 +466,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
         // Solver fee must specify exactly one direction bit.
         require(!(solverIsFrom && solverIsTo), "invalid solver fee direction");
-        require(solverIsFrom || solverIsTo, "missing solver fee direction");
 
         // When referral fee is effectively enabled, enforce same direction.
         if (hasReferralFee) {
