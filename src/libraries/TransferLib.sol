@@ -10,7 +10,6 @@ library TransferLib {
         address account;
         IERC20 token;
         uint256 amount;
-        bytes32 balance;
     }
 
     /// @dev Ether marker address used to indicate an Ether transfer.

@@ -1,66 +1,121 @@
-## Foundry
+# Web3 DEX EVM Intent Swap
 
-**Foundry is a blazing fast, portable and modular toolkit for Ethereum application development written in Rust.**
+A batch settlement protocol for decentralized exchange orders with intent-based trading.
 
-Foundry consists of:
+## Overview
 
-- **Forge**: Ethereum testing framework (like Truffle, Hardhat and DappTools).
-- **Cast**: Swiss army knife for interacting with EVM smart contracts, sending transactions and getting chain data.
-- **Anvil**: Local Ethereum node, akin to Ganache, Hardhat Network.
-- **Chisel**: Fast, utilitarian, and verbose solidity REPL.
+This protocol enables efficient batch settlement of signed orders with:
+- **Intent-based trading**: Users sign orders expressing their trading intent
+- **Batch settlement**: Multiple orders settled in a single transaction
+- **Flexible fee system**: Support for commission fees, solver fees, and surplus distribution
+- **MEV protection**: Solver-mediated execution with price protection
 
-## Documentation
+## Architecture
 
-https://book.getfoundry.sh/
+```
+src/
+├── Settlement.sol          # Main settlement contract
+├── libraries/
+│   ├── FeeLib.sol          # Fee calculation logic
+│   ├── SettlementTypes.sol # Type definitions
+│   ├── OrderLib.sol        # Order encoding/hashing
+│   ├── TradeLib.sol        # Trade data structures
+│   ├── TransferLib.sol     # Transfer utilities
+│   └── InteractionLib.sol  # External call handling
+├── mixins/
+│   ├── Signing.sol         # Signature verification
+│   ├── ReentrancyGuard.sol # Reentrancy protection
+│   └── StorageAccessible.sol
+└── interfaces/
+    ├── IERC20.sol
+    └── Authentication.sol
+```
 
-## Usage
+### Settlement Flow
+
+```
+settle()
+├── Phase 1: Pre-swap interactions
+├── Phase 2: Compute all transfers
+├── Phase 3: Pull funds from users
+├── Phase 4: Execute ToB fromToken fees
+├── Phase 5: Swap interactions
+├── Phase 6: Execute payouts
+├── Phase 7: Post-swap interactions
+└── Phase 8: Distribute surplus
+```
+
+## Fee System
+
+| Fee Type | Direction | Fund Flow | Description |
+|----------|-----------|-----------|-------------|
+| Commission | fromToken/toToken | ToC/ToB | Referral fees |
+| Solver Fee | fromToken/toToken | ToC/ToB | Solver compensation |
+| Surplus Fee | toToken | - | Protocol/trimReceiver share |
+
+- **ToC (To Customer)**: User pays directly via TokenApproveProxy
+- **ToB (To Business)**: Settlement contract pays from pulled funds
+
+## Development
+
+### Prerequisites
+
+- [Foundry](https://book.getfoundry.sh/getting-started/installation)
 
 ### Build
 
 ```shell
-$ forge build
+forge build
 ```
 
 ### Test
 
 ```shell
-$ forge test
+forge test
+```
+
+Run with verbosity:
+```shell
+forge test -vvv
 ```
 
 ### Format
 
 ```shell
-$ forge fmt
+forge fmt
 ```
 
 ### Gas Snapshots
 
 ```shell
-$ forge snapshot
+forge snapshot
 ```
 
-### Anvil
+## Testing
 
+The test suite covers:
+
+| Category | Tests |
+|----------|-------|
+| Basic Flow | Single/multiple trades |
+| Fee Processing | Commission, Solver, ToC/ToB |
+| Surplus Distribution | Multi-token, proportional |
+| Validation | Expiry, limit price, fee limits |
+| Edge Cases | Partial fills, max commission |
+
+Run specific test:
 ```shell
-$ anvil
+forge test --match-test test_settle_basicSingleTrade
 ```
 
-### Deploy
+## Security Considerations
 
-```shell
-$ forge script script/Counter.s.sol:CounterScript --rpc-url <your_rpc_url> --private-key <your_private_key>
-```
+- Reentrancy protection via `nonReentrant` modifier
+- Signature verification (EIP-712, EIP-1271, PreSign)
+- Commission rate capped at 3%
+- Surplus fee capped at 50%
+- TokenApproveProxy interaction forbidden
 
-### Cast
+## License
 
-```shell
-$ cast <subcommand>
-```
-
-### Help
-
-```shell
-$ forge --help
-$ anvil --help
-$ cast --help
-```
+LGPL-3.0-or-later

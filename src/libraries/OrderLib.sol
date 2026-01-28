@@ -45,15 +45,13 @@ library OrderLib {
     ///         "uint256 toAmount," +
     ///         "uint32 validTo," +
     ///         "bytes32 appData," +
-    ///         // "uint256 feeAmount," +
-    ///         "string kind," +
+    ///         "bytes32 kind," +
     ///         "bool partiallyFillable," +
-    ///         "string sellTokenBalance," +
-    ///         "string buyTokenBalance" +
-    ///     ")"
+    ///         "CommissionInfo[] commissionInfos" +
+    ///     ")" +
+    ///     "CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)"
     /// )
     /// ```
-    /// NOTE: Extended with `CommissionInfo[] commissionInfos`.
     bytes32 internal constant TYPE_HASH = keccak256(
         "Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromAmount,uint256 toAmount,uint32 validTo,bytes32 appData,bytes32 kind,bool partiallyFillable,CommissionInfo[] commissionInfos)CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)"
     );
