@@ -91,13 +91,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         uint256 feeAmount
     );
 
-    event FromTokenRefunded(
-        bytes orderUID,
-        address indexed token,
-        address indexed owner,
-        uint256 amount
-    );
-
     // ============ Constructor ============
 
     constructor(Authentication authenticator_, address tokenApproveProxy_) {
@@ -152,92 +145,13 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         // Phase 6: Execute payouts (Settlement -> users/fee recipients)
         _executePayouts(result.outTransfers);
 
-        // Phase 7: Distribute surplus and emit events
+        // Phase 7: Post-swap interactions
+        _executeInteractions(interactions[2]);
+
+        // Phase 8: Distribute surplus and emit events
         _distributeSurplusAndEmitEvents(result.outTransfers, result.tradeInfos, surplusFeeInfo);
 
-        // Phase 8: Refund any remaining fromToken balance to users (pro-rata by netFromForSwap).
-        _refundFromTokenResiduals(result.tradeInfos);
-
-        // Phase 9: Post-settlement interactions (cleanup-only)
-        _executePostInteractions(interactions[2]);
-
         emit Settlement(msg.sender, settleId);
-    }
-
-    /// @dev Executes post interactions.
-    function _executePostInteractions(InteractionLib.Data[] calldata interactions) private {
-        for (uint256 i = 0; i < interactions.length; ++i) {
-            InteractionLib.Data calldata ix = interactions[i];
-            require(ix.target == address(this), "post interaction must target self");
-            InteractionLib.execute(ix);
-            emit Interaction(ix.target, ix.value, InteractionLib.selector(ix));
-        }
-    }
-
-    /// @dev Refunds this batch's fromToken residual to users, pro-rata by netFromForSwap.
-    function _refundFromTokenResiduals(SettlementTypes.TradeInfo[] memory tradeInfos) private {
-        uint256 n = tradeInfos.length;
-        if (n == 0) return;
-
-        // Build per-token refund context (similar structure to surplus distribution):
-        // - tokens[]: unique fromToken list
-        // - sumBase[]: sum of netFromForSwap per token (pro-rata weight)
-        // - lastTradeIdx[]: last trade index with netFromForSwap > 0 per token (absorbs dust)
-        // - tradeTokenIdx[]: token index per trade (avoid repeated scans)
-        IERC20[] memory tokens = new IERC20[](n);
-        uint256[] memory sumBase = new uint256[](n);
-        uint256[] memory lastTradeIdx = new uint256[](n);
-        uint256[] memory tradeTokenIdx = new uint256[](n);
-        uint256 tokenCount = 0;
-
-        for (uint256 i = 0; i < n; i++) {
-            IERC20 token = tradeInfos[i].fromTokenAddress;
-            // NOTE: Skip invalid token entries (defensive) and native-ETH sentinel.
-            if (address(token) == address(0) || address(token) == TransferLib.BUY_ETH_ADDRESS) {
-                tradeTokenIdx[i] = type(uint256).max;
-                continue;
-            }
-
-            uint256 tIdx = _findOrAddToken(tokens, token, tokenCount);
-            if (tIdx == tokenCount) {
-                tokenCount++;
-            }
-
-            tradeTokenIdx[i] = tIdx;
-            uint256 w = tradeInfos[i].netFromForSwap;
-            if (w > 0) {
-                sumBase[tIdx] += w;
-                lastTradeIdx[tIdx] = i;
-            }
-        }
-
-        // Distribute current fromToken balances (no delta) pro-rata to trade owners.
-        for (uint256 t = 0; t < tokenCount; t++) {
-            IERC20 token = tokens[t];
-            uint256 residual = token.balanceOf(address(this));
-            if (residual == 0) continue;
-
-            uint256 baseSum = sumBase[t];
-            if (baseSum == 0) continue;
-
-            // Distribute residual pro-rata to trade owners.
-            uint256 distributed = 0;
-            uint256 lastIdx = lastTradeIdx[t];
-
-            for (uint256 i = 0; i < n; i++) {
-                if (tradeTokenIdx[i] != t) continue;
-                if (tradeInfos[i].netFromForSwap == 0) continue;
-
-                uint256 share = (i == lastIdx)
-                    ? (residual - distributed)
-                    : (residual * tradeInfos[i].netFromForSwap) / baseSum;
-
-                if (share == 0) continue;
-                distributed += share;
-                _safeTransfer(token, tradeInfos[i].owner, share);
-                emit FromTokenRefunded(tradeInfos[i].orderUid, address(token), tradeInfos[i].owner, share);
-            }
-        }
     }
 
     function invalidateOrder(bytes calldata orderUid) external {
@@ -300,7 +214,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             order, clearingPrices[trade.fromTokenIndex], clearingPrices[trade.toTokenIndex],
             trade.executedAmount, trade.solverFeeInfo
         );
-        uint256 netFromForSwap = _netFromForSwap(order.data.commissionInfos, trade.solverFeeInfo, fromGross);
 
         // Step 3: Validate fee config once and enforce solver/referral fee direction consistency.
         FeeLib.FeeConfig memory feeConfig = _getValidatedFeeConfig(order.data.commissionInfos, trade.solverFeeInfo);
@@ -321,20 +234,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             fromTokenAddress: order.data.fromTokenAddress,
             toTokenAddress: order.data.toTokenAddress,
             fromAmount: fromGross,
-            netFromForSwap: netFromForSwap,
             payoutIndex: userPayoutIndex
         });
-    }
-
-    function _netFromForSwap(
-        OrderLib.CommissionInfo[] memory infos,
-        TradeLib.SolverFeeInfo calldata solverFeeInfo,
-        uint256 fromGross
-    ) private pure returns (uint256) {
-        uint256 fromFees = FeeLib.computeFromTokenCommissionFees(infos, fromGross)
-            + FeeLib.computeFromTokenSolverFee(solverFeeInfo, fromGross);
-        require(fromFees <= fromGross, "fees exceed from");
-        return fromGross - fromFees;
     }
 
     /// @dev Validates order and computes gross sell/buy amounts.
