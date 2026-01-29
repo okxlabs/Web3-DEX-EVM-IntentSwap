@@ -708,17 +708,23 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     // ============================================================================
 
     function _finalizeArray(TransferLib.Data[] memory src, uint256 len) private pure returns (TransferLib.Data[] memory dst) {
-        dst = new TransferLib.Data[](len);
-        for (uint256 i = 0; i < len; i++) dst[i] = src[i];
+        assembly {
+            dst := src
+            mstore(dst, len)
+        }
     }
 
     function _finalizeToCArray(SettlementTypes.ToCFromTokenFeeTransfer[] memory src, uint256 len) private pure returns (SettlementTypes.ToCFromTokenFeeTransfer[] memory dst) {
-        dst = new SettlementTypes.ToCFromTokenFeeTransfer[](len);
-        for (uint256 i = 0; i < len; i++) dst[i] = src[i];
+        assembly {
+            dst := src
+            mstore(dst, len)
+        }
     }
 
     function _finalizeToBArray(SettlementTypes.ToBFromTokenFeeTransfer[] memory src, uint256 len) private pure returns (SettlementTypes.ToBFromTokenFeeTransfer[] memory dst) {
-        dst = new SettlementTypes.ToBFromTokenFeeTransfer[](len);
-        for (uint256 i = 0; i < len; i++) dst[i] = src[i];
+        assembly {
+            dst := src
+            mstore(dst, len)
+        }
     }
 }
