@@ -152,8 +152,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         // Phase 6: Execute payouts (Settlement -> users/fee recipients)
         _executePayouts(result.outTransfers);
 
-        // Phase 7: Distribute surplus and emit events
-        _distributeSurplusAndEmitEvents(result.outTransfers, result.tradeInfos, surplusFeeInfo);
+        // Phase 7: Distribute surplus
+        uint256[] memory bonuses = _distributeSurplus(result.outTransfers, result.tradeInfos, surplusFeeInfo);
 
         // Phase 8: Refund any remaining fromToken balance to users (pro-rata by netFromForSwap).
         // NOTE: We intentionally do NOT snapshot balances; surplus/refund use current balanceOf(address(this)) (pollution accepted).
@@ -161,6 +161,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
         // Phase 9: Post-settlement interactions (cleanup-only)
         _executeInteractions(interactions[2]);
+
+        // Phase 10: Emit trade events
+        _emitTradeEvents(result.tradeInfos, result.outTransfers, bonuses);
 
         emit Settlement(msg.sender, settleId);
     }
@@ -225,7 +228,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
                 if (share == 0) continue;
                 distributed += share;
-                _safeTransfer(token, tradeInfos[i].owner, share);
+                TransferLib.safeTransfer(token, tradeInfos[i].owner, share);
                 emit FromTokenRefunded(tradeInfos[i].orderUid, address(token), tradeInfos[i].owner, share);
             }
         }
@@ -468,7 +471,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             SettlementTypes.ToBFromTokenFeeTransfer memory t = transfers[i];
             if (t.amount == 0) continue;
             _requireNotNativeETH(t.token);
-            _safeTransfer(t.token, t.recipient, t.amount);
+            TransferLib.safeTransfer(t.token, t.recipient, t.amount);
         }
     }
 
@@ -478,7 +481,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             TransferLib.Data memory t = transfers[i];
             if (t.amount == 0) continue;
             _requireNotNativeETH(t.token);
-            _safeTransfer(t.token, t.account, t.amount);
+            TransferLib.safeTransfer(t.token, t.account, t.amount);
         }
     }
 
@@ -496,22 +499,20 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     // SURPLUS DISTRIBUTION - Separate phase after all interactions
     // ============================================================================
 
-    /// @dev Distributes surplus and emits trade events.
-    function _distributeSurplusAndEmitEvents(
+    /// @dev Distributes surplus to users and returns bonus amounts.
+    function _distributeSurplus(
         TransferLib.Data[] memory outTransfers,
         SettlementTypes.TradeInfo[] memory tradeInfos,
         SettlementTypes.SurplusFeeInfo calldata surplusInfo
-    ) private {
-        if (outTransfers.length == 0) return;
+    ) private returns (uint256[] memory bonuses) {
+        bonuses = new uint256[](outTransfers.length);
+        if (outTransfers.length == 0) return bonuses;
 
         // Step 1: Build surplus context (collects token stats + computes surplus totals)
         SettlementTypes.SurplusContext memory ctx = _buildSurplusContext(outTransfers, tradeInfos, surplusInfo.feeBps);
 
         // Step 2: Distribute surplus and collect bonuses
-        uint256[] memory bonuses = _distributeSurplus(outTransfers, tradeInfos, ctx, surplusInfo);
-
-        // Step 3: Emit trade events
-        _emitTradeEvents(tradeInfos, outTransfers, bonuses);
+        bonuses = _distributeSurplusInternal(outTransfers, tradeInfos, ctx, surplusInfo);
     }
 
     /// @dev Builds surplus context with all per-token statistics.
@@ -546,9 +547,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
         // Compute surplus totals per token
         for (uint256 t = 0; t < ctx.tokenCount; t++) {
-            if (address(ctx.tokens[t]) == TransferLib.BUY_ETH_ADDRESS) continue;
-
-            uint256 surplus = ctx.tokens[t].balanceOf(address(this));
+            uint256 surplus = address(ctx.tokens[t]) == TransferLib.BUY_ETH_ADDRESS
+                ? address(this).balance
+                : ctx.tokens[t].balanceOf(address(this));
             if (surplus == 0) continue;
             require(ctx.sumBase[t] > 0, "no user payouts");
 
@@ -566,9 +567,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         return count;
     }
 
-    /// @dev Distributes surplus to users and trim receiver.
+    /// @dev Internal: Distributes surplus to users and trim receiver.
     /// @return bonuses Array of bonus amounts per payout index.
-    function _distributeSurplus(
+    function _distributeSurplusInternal(
         TransferLib.Data[] memory outTransfers,
         SettlementTypes.TradeInfo[] memory tradeInfos,
         SettlementTypes.SurplusContext memory ctx,
@@ -584,7 +585,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             uint256 tIdx = ctx.tokenIdx[i];
             IERC20 token = ctx.tokens[tIdx];
 
-            if (address(token) == TransferLib.BUY_ETH_ADDRESS) continue;
             if (ctx.userTotals[tIdx] == 0 && ctx.trimTotals[tIdx] == 0) continue;
 
             uint256 base = outTransfers[payIdx].amount;
@@ -645,13 +645,13 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     ) private {
         if (userShare > 0) {
             bonuses[payIdx] += userShare;
-            _safeTransfer(token, userAccount, userShare);
+            TransferLib.safeTransfer(token, userAccount, userShare);
             emit SurplusFeeUserPaid(orderUid, address(token), userAccount, userShare);
         }
 
         if (trimShare > 0) {
             address receiver = surplusInfo.trimReceiver == address(0) ? userAccount : surplusInfo.trimReceiver;
-            _safeTransfer(token, receiver, trimShare);
+            TransferLib.safeTransfer(token, receiver, trimShare);
             emit SurplusFeePaid(address(token), receiver, surplusInfo.feeBps, trimShare, surplusInfo.flag);
         }
     }
@@ -666,13 +666,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
     /// @dev Safe ERC20 transfer that handles non-standard tokens (e.g., USDT).
     /// @notice Some tokens don't return bool on transfer, this handles both cases.
-    function _safeTransfer(IERC20 token, address to, uint256 amount) private {
-        (bool success, bytes memory data) = address(token).call(
-            abi.encodeWithSelector(token.transfer.selector, to, amount)
-        );
-        require(success && (data.length == 0 || abi.decode(data, (bool))), "transfer failed");
-    }
-
     function _emitSolverFee(bytes memory uid, IERC20 token, TradeLib.SolverFeeInfo calldata info, uint256 amount) private {
         emit SolverFeePaid(uid, address(token), info.solverAddr, info.feeBps, amount, info.flag);
     }
