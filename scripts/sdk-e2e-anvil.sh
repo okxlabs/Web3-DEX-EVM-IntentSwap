@@ -88,6 +88,15 @@ deploy_local() {
   )
 }
 
+clean_cache() {
+  log "Cleaning caches ..."
+  # Clean Foundry cache
+  (cd "$REPO_ROOT" && forge clean 2>/dev/null || true)
+  # Clean SDK turbo cache and dist directories
+  (cd "$REPO_ROOT/sdk" && rm -rf .turbo node_modules/.cache 2>/dev/null || true)
+  (cd "$REPO_ROOT/sdk" && pnpm -w -r clean 2>/dev/null || true)
+}
+
 build_sdk() {
   require_cmd pnpm
   log "Building SDK workspace (pnpm) ..."
@@ -112,6 +121,8 @@ main() {
   require_cmd forge
   require_cmd cast
   require_cmd pnpm
+
+  clean_cache
 
   start_anvil_if_needed
   deploy_local
