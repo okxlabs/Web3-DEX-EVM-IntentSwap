@@ -196,7 +196,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
     /// @dev Refunds residual of a single fromToken to users.
     function _refundSingleToken(SettlementTypes.TradeInfo[] memory tradeInfos, IERC20 token) private {
-        uint256 residual = token == TransferLib.BUY_ETH_ADDRESS ? address(this).balance : token.balanceOf(address(this));
+        uint256 residual = address(token) == TransferLib.BUY_ETH_ADDRESS ? address(this).balance : token.balanceOf(address(this));
         if (residual == 0) return;
 
         // Compute total weight and count
