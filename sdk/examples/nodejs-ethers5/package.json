@@ -1,0 +1,23 @@
+{
+  "name": "@intentswap/example-nodejs-ethers5",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Node.js example using IntentSwap SDK with ethers v5",
+  "main": "./dist/index.js",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "ts-node src/index.ts",
+    "e2e:anvil": "node dist/e2e-settle.js"
+  },
+  "dependencies": {
+    "@intentswap/sdk": "workspace:*",
+    "ethers": "^5.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "ts-node": "^10.9.0",
+    "typescript": "^5.3.0"
+  }
+}
