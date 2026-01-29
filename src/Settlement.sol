@@ -168,21 +168,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         emit Settlement(msg.sender, settleId);
     }
 
-    /// @dev Refund group for a single fromToken.
-    struct RefundGroup {
-        IERC20 token;
-        uint256 totalWeight;
-        uint256 count;
-    }
-
-    /// @dev Per-trade refund data.
-    struct RefundEntry {
-        uint256 groupIdx;
-        uint256 weight;
-        address owner;
-        bytes orderUid;
-    }
-
     /// @dev Refunds this batch's fromToken residual to users, pro-rata by netFromForSwap.
     /// @param toTokens List of toTokens already distributed as surplus (to exclude).
     function _refundFromTokenResiduals(
@@ -192,89 +177,68 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         uint256 n = tradeInfos.length;
         if (n == 0) return;
 
-        // Single pass: build refund groups and entries
-        (RefundGroup[] memory groups, uint256 groupCount, RefundEntry[] memory entries) = 
-            _buildRefundGroups(tradeInfos, toTokens);
-
-        // Distribute residual for each group
-        for (uint256 g = 0; g < groupCount; g++) {
-            _distributeRefundGroup(groups[g], entries, n, g);
-        }
-    }
-
-    /// @dev Builds refund groups from trade infos.
-    function _buildRefundGroups(
-        SettlementTypes.TradeInfo[] memory tradeInfos,
-        IERC20[] memory toTokens
-    ) private pure returns (RefundGroup[] memory groups, uint256 groupCount, RefundEntry[] memory entries) {
-        uint256 n = tradeInfos.length;
-        groups = new RefundGroup[](n);
-        entries = new RefundEntry[](n);
-
+        // Collect unique fromTokens (excluding toTokens)
+        IERC20[] memory fromTokens = new IERC20[](n);
+        uint256 fromTokenCount = 0;
         for (uint256 i = 0; i < n; i++) {
             IERC20 token = tradeInfos[i].fromTokenAddress;
-            uint256 w = tradeInfos[i].netFromForSwap;
+            if (address(token) == address(0) || address(token) == TransferLib.BUY_ETH_ADDRESS) continue;
+            if (_isInList(toTokens, token)) continue;
+            if (_isInList(fromTokens, fromTokenCount, token)) continue;
+            fromTokens[fromTokenCount++] = token;
+        }
 
-            // Skip invalid/excluded tokens or zero weight
-            if (address(token) == address(0) || address(token) == TransferLib.BUY_ETH_ADDRESS || w == 0) {
-                entries[i].groupIdx = type(uint256).max;
-                continue;
-            }
-            if (_isInTokenList(toTokens, toTokens.length, token)) {
-                entries[i].groupIdx = type(uint256).max;
-                continue;
-            }
-
-            // Find or create group
-            uint256 gIdx = _findOrCreateGroup(groups, groupCount, token);
-            if (gIdx == groupCount) groupCount++;
-
-            groups[gIdx].totalWeight += w;
-            groups[gIdx].count++;
-            entries[i] = RefundEntry(gIdx, w, tradeInfos[i].owner, tradeInfos[i].orderUid);
+        // For each unique fromToken: compute weight, then distribute
+        for (uint256 t = 0; t < fromTokenCount; t++) {
+            _refundSingleToken(tradeInfos, fromTokens[t]);
         }
     }
 
-    /// @dev Finds existing group or creates new one.
-    function _findOrCreateGroup(RefundGroup[] memory groups, uint256 count, IERC20 token) private pure returns (uint256) {
-        for (uint256 g = 0; g < count; g++) {
-            if (address(groups[g].token) == address(token)) return g;
-        }
-        groups[count].token = token;
-        return count;
-    }
-
-    /// @dev Distributes residual for a single refund group.
-    function _distributeRefundGroup(
-        RefundGroup memory group,
-        RefundEntry[] memory entries,
-        uint256 n,
-        uint256 gIdx
-    ) private {
-        if (group.totalWeight == 0) return;
-
-        uint256 residual = group.token.balanceOf(address(this));
+    /// @dev Refunds residual of a single fromToken to users.
+    function _refundSingleToken(SettlementTypes.TradeInfo[] memory tradeInfos, IERC20 token) private {
+        uint256 residual = token == TransferLib.BUY_ETH_ADDRESS ? address(this).balance : token.balanceOf(address(this));
         if (residual == 0) return;
 
+        // Compute total weight and count
+        uint256 totalWeight = 0;
+        uint256 count = 0;
+        for (uint256 i = 0; i < tradeInfos.length; i++) {
+            if (address(tradeInfos[i].fromTokenAddress) != address(token)) continue;
+            if (tradeInfos[i].netFromForSwap > 0) {
+                totalWeight += tradeInfos[i].netFromForSwap;
+                count++;
+            }
+        }
+        if (totalWeight == 0) return;
+
+        // Distribute pro-rata (last one absorbs dust)
         uint256 distributed = 0;
         uint256 seen = 0;
-        for (uint256 i = 0; i < n; i++) {
-            if (entries[i].groupIdx != gIdx) continue;
+        for (uint256 i = 0; i < tradeInfos.length; i++) {
+            if (address(tradeInfos[i].fromTokenAddress) != address(token)) continue;
+            uint256 w = tradeInfos[i].netFromForSwap;
+            if (w == 0) continue;
             seen++;
 
-            uint256 share = (seen == group.count)
-                ? (residual - distributed)
-                : (residual * entries[i].weight) / group.totalWeight;
+            uint256 share = (seen == count) ? (residual - distributed) : (residual * w) / totalWeight;
             if (share == 0) continue;
 
             distributed += share;
-            TransferLib.safeTransfer(group.token, entries[i].owner, share);
-            emit FromTokenRefunded(entries[i].orderUid, address(group.token), entries[i].owner, share);
+            TransferLib.safeTransfer(token, tradeInfos[i].owner, share);
+            emit FromTokenRefunded(tradeInfos[i].orderUid, address(token), tradeInfos[i].owner, share);
         }
     }
 
-    /// @dev Checks if a token is in the given list.
-    function _isInTokenList(IERC20[] memory tokens, uint256 count, IERC20 token) private pure returns (bool) {
+    /// @dev Checks if token is in list (full length).
+    function _isInList(IERC20[] memory tokens, IERC20 token) private pure returns (bool) {
+        for (uint256 i = 0; i < tokens.length; i++) {
+            if (address(tokens[i]) == address(token)) return true;
+        }
+        return false;
+    }
+
+    /// @dev Checks if token is in list (up to count).
+    function _isInList(IERC20[] memory tokens, uint256 count, IERC20 token) private pure returns (bool) {
         for (uint256 i = 0; i < count; i++) {
             if (address(tokens[i]) == address(token)) return true;
         }
