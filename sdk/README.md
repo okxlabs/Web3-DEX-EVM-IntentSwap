@@ -1,12 +1,12 @@
-# IntentSwap SDK
+# OKX Intent Swap SDK
 
-TypeScript SDK for interacting with the IntentSwap DEX protocol.
+TypeScript SDK for interacting with the OKX Intent Swap DEX protocol.
 
 ## Overview
 
-The IntentSwap SDK provides tools for:
+The OKX Intent Swap SDK provides tools for:
 
-- Creating and signing orders using EIP-712 typed data
+- Creating and signing orders using EIP-712 typed data (domain: `OKX Intent Swap` v1.0.0)
 - Managing order UIDs and signatures
 - Interacting with the Settlement contract
 - Supporting multiple signing schemes (EIP-712, eth_sign, EIP-1271, PreSign)
@@ -149,6 +149,17 @@ const uid = OrderSigningUtils.computeOrderUid(orderDigest, owner, validTo);
 const { orderDigest, owner, validTo } = OrderSigningUtils.extractOrderUidParams(uid);
 ```
 
+## EIP-712 Domain
+
+The SDK uses the following EIP-712 domain for order signing:
+
+| Field | Value |
+|-------|-------|
+| name | `OKX Intent Swap` |
+| version | `v1.0.0` |
+| chainId | Network chain ID |
+| verifyingContract | Settlement contract address |
+
 ## Development
 
 ```bash
@@ -164,6 +175,37 @@ pnpm test
 # Type check
 pnpm typecheck
 ```
+
+## E2E Testing
+
+Run the full end-to-end test against a local Anvil node:
+
+```bash
+# From the repository root
+./scripts/sdk-e2e-anvil.sh
+```
+
+Or manually:
+
+```bash
+# Terminal 1: Start Anvil
+anvil
+
+# Terminal 2: Deploy contracts
+forge script script/DeployLocal.s.sol --rpc-url http://127.0.0.1:8545 --broadcast
+
+# Terminal 3: Build and run E2E
+pnpm build
+cd examples/nodejs-ethers5
+bun run build
+bun dist/e2e-settle.js
+```
+
+The E2E test will:
+1. Create and sign an order as a trader
+2. Submit a settlement transaction as a solver
+3. Verify token balances changed correctly
+4. Output a full execution trace via `cast run`
 
 ## Contract Addresses
 
