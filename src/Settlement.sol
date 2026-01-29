@@ -152,12 +152,12 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         // Phase 6: Execute payouts (Settlement -> users/fee recipients)
         _executePayouts(result.outTransfers);
 
-        // Phase 7: Distribute surplus
-        uint256[] memory bonuses = _distributeSurplus(result.outTransfers, result.tradeInfos, surplusFeeInfo);
+        // Phase 7: Distribute surplus (returns toToken list to exclude from refund)
+        (IERC20[] memory toTokens, uint256[] memory bonuses) = _distributeSurplus(result.outTransfers, result.tradeInfos, surplusFeeInfo);
 
         // Phase 8: Refund any remaining fromToken balance to users (pro-rata by netFromForSwap).
-        // NOTE: We intentionally do NOT snapshot balances; surplus/refund use current balanceOf(address(this)) (pollution accepted).
-        _refundFromTokenResiduals(result.tradeInfos);
+        // NOTE: Skip fromTokens that are also toTokens (already distributed as surplus).
+        _refundFromTokenResiduals(result.tradeInfos, toTokens);
 
         // Phase 9: Post-settlement interactions (cleanup-only)
         _executeInteractions(interactions[2]);
@@ -168,70 +168,117 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         emit Settlement(msg.sender, settleId);
     }
 
+    /// @dev Refund group for a single fromToken.
+    struct RefundGroup {
+        IERC20 token;
+        uint256 totalWeight;
+        uint256 count;
+    }
+
+    /// @dev Per-trade refund data.
+    struct RefundEntry {
+        uint256 groupIdx;
+        uint256 weight;
+        address owner;
+        bytes orderUid;
+    }
+
     /// @dev Refunds this batch's fromToken residual to users, pro-rata by netFromForSwap.
-    function _refundFromTokenResiduals(SettlementTypes.TradeInfo[] memory tradeInfos) private {
+    /// @param toTokens List of toTokens already distributed as surplus (to exclude).
+    function _refundFromTokenResiduals(
+        SettlementTypes.TradeInfo[] memory tradeInfos,
+        IERC20[] memory toTokens
+    ) private {
         uint256 n = tradeInfos.length;
         if (n == 0) return;
 
-        // Build per-token refund context (similar structure to surplus distribution):
-        // - tokens[]: unique fromToken list
-        // - sumBase[]: sum of netFromForSwap per token (pro-rata weight)
-        // - lastTradeIdx[]: last trade index with netFromForSwap > 0 per token (absorbs dust)
-        // - tradeTokenIdx[]: token index per trade (avoid repeated scans)
-        IERC20[] memory tokens = new IERC20[](n);
-        uint256[] memory sumBase = new uint256[](n);
-        uint256[] memory lastTradeIdx = new uint256[](n);
-        uint256[] memory tradeTokenIdx = new uint256[](n);
-        uint256 tokenCount = 0;
+        // Single pass: build refund groups and entries
+        (RefundGroup[] memory groups, uint256 groupCount, RefundEntry[] memory entries) = 
+            _buildRefundGroups(tradeInfos, toTokens);
+
+        // Distribute residual for each group
+        for (uint256 g = 0; g < groupCount; g++) {
+            _distributeRefundGroup(groups[g], entries, n, g);
+        }
+    }
+
+    /// @dev Builds refund groups from trade infos.
+    function _buildRefundGroups(
+        SettlementTypes.TradeInfo[] memory tradeInfos,
+        IERC20[] memory toTokens
+    ) private pure returns (RefundGroup[] memory groups, uint256 groupCount, RefundEntry[] memory entries) {
+        uint256 n = tradeInfos.length;
+        groups = new RefundGroup[](n);
+        entries = new RefundEntry[](n);
 
         for (uint256 i = 0; i < n; i++) {
             IERC20 token = tradeInfos[i].fromTokenAddress;
-            // NOTE: Skip invalid token entries (defensive) and native-ETH sentinel.
-            if (address(token) == address(0) || address(token) == TransferLib.BUY_ETH_ADDRESS) {
-                tradeTokenIdx[i] = type(uint256).max;
+            uint256 w = tradeInfos[i].netFromForSwap;
+
+            // Skip invalid/excluded tokens or zero weight
+            if (address(token) == address(0) || address(token) == TransferLib.BUY_ETH_ADDRESS || w == 0) {
+                entries[i].groupIdx = type(uint256).max;
+                continue;
+            }
+            if (_isInTokenList(toTokens, toTokens.length, token)) {
+                entries[i].groupIdx = type(uint256).max;
                 continue;
             }
 
-            uint256 tIdx = _findOrAddToken(tokens, token, tokenCount);
-            if (tIdx == tokenCount) {
-                tokenCount++;
-            }
+            // Find or create group
+            uint256 gIdx = _findOrCreateGroup(groups, groupCount, token);
+            if (gIdx == groupCount) groupCount++;
 
-            tradeTokenIdx[i] = tIdx;
-            uint256 w = tradeInfos[i].netFromForSwap;
-            if (w > 0) {
-                sumBase[tIdx] += w;
-                lastTradeIdx[tIdx] = i;
-            }
+            groups[gIdx].totalWeight += w;
+            groups[gIdx].count++;
+            entries[i] = RefundEntry(gIdx, w, tradeInfos[i].owner, tradeInfos[i].orderUid);
         }
+    }
 
-        // Distribute current fromToken balances (no delta) pro-rata to trade owners.
-        for (uint256 t = 0; t < tokenCount; t++) {
-            IERC20 token = tokens[t];
-            uint256 residual = token.balanceOf(address(this));
-            if (residual == 0) continue;
-
-            uint256 baseSum = sumBase[t];
-            if (baseSum == 0) continue;
-
-            // Distribute residual pro-rata to trade owners.
-            uint256 distributed = 0;
-            uint256 lastIdx = lastTradeIdx[t];
-
-            for (uint256 i = 0; i < n; i++) {
-                if (tradeTokenIdx[i] != t) continue;
-                if (tradeInfos[i].netFromForSwap == 0) continue;
-
-                uint256 share = (i == lastIdx)
-                    ? (residual - distributed)
-                    : (residual * tradeInfos[i].netFromForSwap) / baseSum;
-
-                if (share == 0) continue;
-                distributed += share;
-                TransferLib.safeTransfer(token, tradeInfos[i].owner, share);
-                emit FromTokenRefunded(tradeInfos[i].orderUid, address(token), tradeInfos[i].owner, share);
-            }
+    /// @dev Finds existing group or creates new one.
+    function _findOrCreateGroup(RefundGroup[] memory groups, uint256 count, IERC20 token) private pure returns (uint256) {
+        for (uint256 g = 0; g < count; g++) {
+            if (address(groups[g].token) == address(token)) return g;
         }
+        groups[count].token = token;
+        return count;
+    }
+
+    /// @dev Distributes residual for a single refund group.
+    function _distributeRefundGroup(
+        RefundGroup memory group,
+        RefundEntry[] memory entries,
+        uint256 n,
+        uint256 gIdx
+    ) private {
+        if (group.totalWeight == 0) return;
+
+        uint256 residual = group.token.balanceOf(address(this));
+        if (residual == 0) return;
+
+        uint256 distributed = 0;
+        uint256 seen = 0;
+        for (uint256 i = 0; i < n; i++) {
+            if (entries[i].groupIdx != gIdx) continue;
+            seen++;
+
+            uint256 share = (seen == group.count)
+                ? (residual - distributed)
+                : (residual * entries[i].weight) / group.totalWeight;
+            if (share == 0) continue;
+
+            distributed += share;
+            TransferLib.safeTransfer(group.token, entries[i].owner, share);
+            emit FromTokenRefunded(entries[i].orderUid, address(group.token), entries[i].owner, share);
+        }
+    }
+
+    /// @dev Checks if a token is in the given list.
+    function _isInTokenList(IERC20[] memory tokens, uint256 count, IERC20 token) private pure returns (bool) {
+        for (uint256 i = 0; i < count; i++) {
+            if (address(tokens[i]) == address(token)) return true;
+        }
+        return false;
     }
 
     function invalidateOrder(bytes calldata orderUid) external {
@@ -502,62 +549,67 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     // SURPLUS DISTRIBUTION - Separate phase after all interactions
     // ============================================================================
 
-    /// @dev Distributes surplus to users and returns bonus amounts.
+    /// @dev Distributes surplus to users and returns bonus amounts + toToken list.
+    /// @return toTokens List of unique toTokens processed (length is set via assembly).
+    /// @return bonuses Bonus amounts per payout index.
     function _distributeSurplus(
         TransferLib.Data[] memory outTransfers,
         SettlementTypes.TradeInfo[] memory tradeInfos,
         SettlementTypes.SurplusFeeInfo calldata surplusInfo
-    ) private returns (uint256[] memory bonuses) {
+    ) private returns (IERC20[] memory toTokens, uint256[] memory bonuses) {
         bonuses = new uint256[](outTransfers.length);
-        if (outTransfers.length == 0) return bonuses;
-
-        // Step 1: Build surplus context (collects token stats + computes surplus totals)
-        SettlementTypes.SurplusContext memory ctx = _buildSurplusContext(outTransfers, tradeInfos, surplusInfo.feeBps);
-
-        // Step 2: Distribute surplus and collect bonuses
-        bonuses = _distributeSurplusInternal(outTransfers, tradeInfos, ctx, surplusInfo);
-    }
-
-    /// @dev Builds surplus context with all per-token statistics.
-    function _buildSurplusContext(
-        TransferLib.Data[] memory outTransfers,
-        SettlementTypes.TradeInfo[] memory tradeInfos,
-        uint256 surplusFeeBps
-    ) private view returns (SettlementTypes.SurplusContext memory ctx) {
         uint256 n = tradeInfos.length;
-        ctx.tokens = new IERC20[](n);
-        ctx.sumBase = new uint256[](n);
-        ctx.counts = new uint256[](n);
-        ctx.tokenIdx = new uint256[](n);
-        ctx.trimTotals = new uint256[](n);
-        ctx.userTotals = new uint256[](n);
+        toTokens = new IERC20[](n);
+        if (outTransfers.length == 0 || n == 0) return (toTokens, bonuses);
 
-        // Collect token statistics
-        for (uint256 i = 0; i < n; i++) {
-            uint256 idx = tradeInfos[i].payoutIndex;
-            IERC20 token = outTransfers[idx].token;
-            uint256 amount = outTransfers[idx].amount;
+        // Trades are ordered by toTokenIndex, so user payouts are grouped by token.
+        uint256 i = 0;
+        uint256 toTokenCount = 0;
+        while (i < n) {
+            uint256 start = i;
+            uint256 payIdx = tradeInfos[i].payoutIndex;
+            IERC20 token = outTransfers[payIdx].token;
 
-            uint256 tIdx = _findOrAddToken(ctx.tokens, token, ctx.tokenCount);
-            if (tIdx == ctx.tokenCount) {
-                ctx.tokenCount++;
+            // Record this toToken
+            toTokens[toTokenCount++] = token;
+
+            uint256 sumBase = 0;
+            while (i < n) {
+                uint256 idx = tradeInfos[i].payoutIndex;
+                if (address(outTransfers[idx].token) != address(token)) break;
+                sumBase += outTransfers[idx].amount;
+                i++;
             }
 
-            ctx.tokenIdx[i] = tIdx;
-            ctx.sumBase[tIdx] += amount;
-            ctx.counts[tIdx]++;
-        }
-
-        // Compute surplus totals per token
-        for (uint256 t = 0; t < ctx.tokenCount; t++) {
-            uint256 surplus = address(ctx.tokens[t]) == TransferLib.BUY_ETH_ADDRESS
+            if (sumBase == 0) continue;
+            uint256 surplus = address(token) == TransferLib.BUY_ETH_ADDRESS
                 ? address(this).balance
-                : ctx.tokens[t].balanceOf(address(this));
+                : token.balanceOf(address(this));
             if (surplus == 0) continue;
-            require(ctx.sumBase[t] > 0, "no user payouts");
 
-            ctx.trimTotals[t] = (surplus * surplusFeeBps) / COMMISSION_DENOM;
-            ctx.userTotals[t] = surplus - ctx.trimTotals[t];
+            uint256 trimTotal = (surplus * surplusInfo.feeBps) / COMMISSION_DENOM;
+            uint256 userTotal = surplus - trimTotal;
+            if (trimTotal > 0 && surplusInfo.trimReceiver != address(0)) {
+                TransferLib.safeTransfer(token, surplusInfo.trimReceiver, trimTotal);
+                emit SurplusFeePaid(address(token), surplusInfo.trimReceiver, surplusInfo.feeBps, trimTotal, surplusInfo.flag);
+            }
+
+            if (userTotal == 0) continue;
+            uint256 distributed = 0;
+            uint256 lastIdx = i - 1;
+            for (uint256 j = start; j <= lastIdx; j++) {
+                uint256 idx = tradeInfos[j].payoutIndex;
+                uint256 base = outTransfers[idx].amount;
+                uint256 userShare = (j == lastIdx) ? (userTotal - distributed) : (userTotal * base) / sumBase;
+                if (userShare == 0) continue;
+                distributed += userShare;
+                bonuses[idx] += userShare;
+                TransferLib.safeTransfer(token, outTransfers[idx].account, userShare);
+                emit SurplusFeeUserPaid(tradeInfos[j].orderUid, address(token), outTransfers[idx].account, userShare);
+            }
+        }
+        assembly {
+            mstore(toTokens, toTokenCount)
         }
     }
 
@@ -568,88 +620,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         }
         tokens[count] = token;
         return count;
-    }
-
-    /// @dev Internal: Distributes surplus to users and trim receiver.
-    /// @return bonuses Array of bonus amounts per payout index.
-    function _distributeSurplusInternal(
-        TransferLib.Data[] memory outTransfers,
-        SettlementTypes.TradeInfo[] memory tradeInfos,
-        SettlementTypes.SurplusContext memory ctx,
-        SettlementTypes.SurplusFeeInfo calldata surplusInfo
-    ) private returns (uint256[] memory bonuses) {
-        bonuses = new uint256[](outTransfers.length);
-        uint256[] memory seen = new uint256[](ctx.tokenCount);
-        uint256[] memory distUser = new uint256[](ctx.tokenCount);
-
-        // Pay trim share per token directly to trim receiver.
-        for (uint256 t = 0; t < ctx.tokenCount; t++) {
-            uint256 trimTotal = ctx.trimTotals[t];
-            if (trimTotal == 0) continue;
-            require(surplusInfo.trimReceiver != address(0), "trim receiver missing");
-            TransferLib.safeTransfer(ctx.tokens[t], surplusInfo.trimReceiver, trimTotal);
-            emit SurplusFeePaid(address(ctx.tokens[t]), surplusInfo.trimReceiver, surplusInfo.feeBps, trimTotal, surplusInfo.flag);
-        }
-
-        for (uint256 i = 0; i < tradeInfos.length; i++) {
-            uint256 payIdx = tradeInfos[i].payoutIndex;
-            uint256 tIdx = ctx.tokenIdx[i];
-            IERC20 token = ctx.tokens[tIdx];
-
-            if (ctx.userTotals[tIdx] == 0) continue;
-
-            uint256 base = outTransfers[payIdx].amount;
-            seen[tIdx]++;
-
-            uint256 userShare = _computeUserShare(
-                seen[tIdx], ctx.counts[tIdx], base, ctx.sumBase[tIdx],
-                ctx.userTotals[tIdx], distUser[tIdx]
-            );
-
-            distUser[tIdx] += userShare;
-
-            _transferSurplusUserShare(
-                tradeInfos[i].orderUid,
-                token,
-                outTransfers[payIdx].account,
-                userShare,
-                bonuses,
-                payIdx
-            );
-        }
-    }
-
-    /// @dev Computes user share for a single payout.
-    function _computeUserShare(
-        uint256 seen,
-        uint256 count,
-        uint256 base,
-        uint256 sumBase,
-        uint256 userTotal,
-        uint256 distUser
-    ) private pure returns (uint256 userShare) {
-        if (seen == count) {
-            // Last one gets remainder to avoid rounding dust
-            userShare = userTotal - distUser;
-        } else {
-            userShare = (userTotal * base) / sumBase;
-        }
-    }
-
-    /// @dev Transfers surplus share to user.
-    function _transferSurplusUserShare(
-        bytes memory orderUid,
-        IERC20 token,
-        address userAccount,
-        uint256 userShare,
-        uint256[] memory bonuses,
-        uint256 payIdx
-    ) private {
-        if (userShare > 0) {
-            bonuses[payIdx] += userShare;
-            TransferLib.safeTransfer(token, userAccount, userShare);
-            emit SurplusFeeUserPaid(orderUid, address(token), userAccount, userShare);
-        }
     }
 
     // ============================================================================
