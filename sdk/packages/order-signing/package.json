@@ -15,9 +15,9 @@
   "files": ["dist"],
   "scripts": {
     "build": "tsc",
-    "clean": "rm -rf dist",
+    "clean": "rm -rf dist tsconfig.tsbuildinfo",
     "typecheck": "tsc --noEmit",
-    "test": "jest"
+    "test": "jest --config ../../jest.config.js --testPathPattern packages/order-signing --passWithNoTests"
   },
   "dependencies": {
     "@intentswap/sdk-common": "workspace:*",

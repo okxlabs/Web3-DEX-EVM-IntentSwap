@@ -5,6 +5,8 @@
     "module": "ESNext",
     "moduleResolution": "node",
     "lib": ["ES2020"],
+    "baseUrl": ".",
+    "paths": {},
     "outDir": "./dist",
     "rootDir": "./src",
     "strict": true,

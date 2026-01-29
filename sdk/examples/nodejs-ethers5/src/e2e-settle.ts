@@ -133,8 +133,8 @@ async function main() {
     const offchainDomainSeparator: string = (ethers.utils as any)._TypedDataEncoder.hashDomain(domain as any);
     const manualDomainType = 'EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)';
     const manualDomainTypeHash = ethers.utils.id(manualDomainType);
-    const nameHash = ethers.utils.keccak256(ethers.utils.toUtf8Bytes(domain.name));
-    const versionHash = ethers.utils.keccak256(ethers.utils.toUtf8Bytes(domain.version));
+    const nameHash = ethers.utils.keccak256(ethers.utils.toUtf8Bytes(domain.name!));
+    const versionHash = ethers.utils.keccak256(ethers.utils.toUtf8Bytes(domain.version!));
     const manualEncoded = ethers.utils.defaultAbiCoder.encode(
       ['bytes32', 'bytes32', 'bytes32', 'uint256', 'address'],
       [manualDomainTypeHash, nameHash, versionHash, domain.chainId, domain.verifyingContract]
