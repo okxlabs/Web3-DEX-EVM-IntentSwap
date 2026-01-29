@@ -3,8 +3,8 @@
  * Implements the same hashing logic as OrderLib.sol
  */
 
-import type { Order, CommissionInfo } from '@intentswap/sdk-common';
-import { ORDER_KIND_HASH, hexToBytes, ORDER_TYPE_HASH, COMMISSION_INFO_TYPE_HASH } from '@intentswap/sdk-common';
+import type { CommissionInfo, Order } from '@intentswap/sdk-common';
+import { COMMISSION_INFO_TYPE_HASH, hexToBytes, ORDER_KIND_HASH, ORDER_TYPE_HASH } from '@intentswap/sdk-common';
 import { ethers } from 'ethers';
 
 /**
