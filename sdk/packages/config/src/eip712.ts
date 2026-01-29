@@ -8,8 +8,8 @@ import { getSettlementAddress } from './contracts';
 /**
  * EIP-712 domain separator parameters
  */
-export const EIP712_DOMAIN_NAME = 'Protocol';
-export const EIP712_DOMAIN_VERSION = 'v2';
+export const EIP712_DOMAIN_NAME = 'OKX Intent Swap';
+export const EIP712_DOMAIN_VERSION = 'v1.0.0';
 
 /**
  * EIP-712 type definitions for Order

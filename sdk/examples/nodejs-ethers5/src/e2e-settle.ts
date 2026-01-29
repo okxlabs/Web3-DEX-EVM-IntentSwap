@@ -9,16 +9,17 @@
 
 import fs from 'fs';
 import path from 'path';
+import { spawnSync } from 'child_process';
 import { ethers } from 'ethers';
 
 import {
-  TradingSdk,
   EthersV5Adapter,
   OrderKind,
+  OrderSigningUtils,
+  SETTLEMENT_ABI,
   SigningScheme,
   SupportedChainId,
-  SETTLEMENT_ABI,
-  OrderSigningUtils,
+  TradingSdk,
 } from '@intentswap/sdk';
 
 type Deployments = {
@@ -228,6 +229,24 @@ async function main() {
   console.log('settle tx:', receipt.transactionHash, 'status:', receipt.status);
   if (receipt.status !== 1) {
     throw new Error(`settle reverted. txHash=${receipt.transactionHash}`);
+  }
+
+  // Print full execution trace using Foundry `cast run`.
+  // You can pass extra args via CAST_RUN_ARGS (e.g. "--debug --verbose").
+  try {
+    console.log('\n--- cast run trace ---');
+    const extraArgs = (process.env.CAST_RUN_ARGS || '').trim().split(/\s+/).filter(Boolean);
+    const result = spawnSync(
+      'cast',
+      ['run', receipt.transactionHash, '--rpc-url', ANVIL_RPC_URL, ...extraArgs],
+      { stdio: 'inherit' }
+    );
+    if (result.status !== 0) {
+      console.warn(`cast run failed (exit=${result.status ?? 'unknown'}).`);
+    }
+    console.log('--- end cast run trace ---\n');
+  } catch (e) {
+    console.warn('Skipping cast run trace (cast not available or failed to spawn).', e);
   }
 
   const tokenAAfter: ethers.BigNumber = await tokenA.balanceOf(traderWallet.address);
