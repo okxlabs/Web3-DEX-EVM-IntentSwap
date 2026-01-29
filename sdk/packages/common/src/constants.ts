@@ -46,10 +46,11 @@ export const ECDSA_SIGNATURE_LENGTH = 65;
 
 /**
  * EIP-712 domain parameters
+ * @deprecated Use EIP712_DOMAIN_NAME and EIP712_DOMAIN_VERSION from @intentswap/sdk-config
  */
 export const EIP712_DOMAIN = {
-  name: 'Protocol',
-  version: 'v2',
+  name: 'OKX Intent Swap',
+  version: 'v1.0.0',
 } as const;
 
 /**

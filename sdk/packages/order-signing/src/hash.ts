@@ -90,13 +90,8 @@ export function hashCommissionInfos(
   const hashes = infos.map((info) => hashCommissionInfo(info, typeHash, keccak256Fn, abiEncodeFn));
 
   // Concatenate all hashes and hash the result
-  const concatenated = hashes.map((h) => h.slice(2)).join('');
-  const bytes = new Uint8Array(concatenated.length / 2);
-  for (let i = 0; i < bytes.length; i++) {
-    bytes[i] = parseInt(concatenated.substring(i * 2, i * 2 + 2), 16);
-  }
-
-  return keccak256Fn(bytes);
+  const concatenated = '0x' + hashes.map((h) => h.slice(2)).join('');
+  return keccak256Fn(hexToBytes(concatenated));
 }
 
 /**
