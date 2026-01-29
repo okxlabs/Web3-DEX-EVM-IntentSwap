@@ -266,8 +266,11 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
         RecoveredOrder memory order = allocateRecoveredOrder();
 
+        uint256 prevToTokenIndex = 0;
         for (uint256 i = 0; i < n; ++i) {
+            require(trades[i].toTokenIndex >= prevToTokenIndex, "toTokenIndex must be greater than previous");
             _processSingleTrade(tokens, clearingPrices, trades[i], order, builder, result.tradeInfos, i);
+            prevToTokenIndex = trades[i].toTokenIndex;
         }
 
         result.inTransfers = _finalizeArray(builder.inTransfers, builder.inCount);
@@ -578,68 +581,67 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         bonuses = new uint256[](outTransfers.length);
         uint256[] memory seen = new uint256[](ctx.tokenCount);
         uint256[] memory distUser = new uint256[](ctx.tokenCount);
-        uint256[] memory distTrim = new uint256[](ctx.tokenCount);
+
+        // Pay trim share per token directly to trim receiver.
+        for (uint256 t = 0; t < ctx.tokenCount; t++) {
+            uint256 trimTotal = ctx.trimTotals[t];
+            if (trimTotal == 0) continue;
+            require(surplusInfo.trimReceiver != address(0), "trim receiver missing");
+            TransferLib.safeTransfer(ctx.tokens[t], surplusInfo.trimReceiver, trimTotal);
+            emit SurplusFeePaid(address(ctx.tokens[t]), surplusInfo.trimReceiver, surplusInfo.feeBps, trimTotal, surplusInfo.flag);
+        }
 
         for (uint256 i = 0; i < tradeInfos.length; i++) {
             uint256 payIdx = tradeInfos[i].payoutIndex;
             uint256 tIdx = ctx.tokenIdx[i];
             IERC20 token = ctx.tokens[tIdx];
 
-            if (ctx.userTotals[tIdx] == 0 && ctx.trimTotals[tIdx] == 0) continue;
+            if (ctx.userTotals[tIdx] == 0) continue;
 
             uint256 base = outTransfers[payIdx].amount;
             seen[tIdx]++;
 
-            (uint256 userShare, uint256 trimShare) = _computeShares(
+            uint256 userShare = _computeUserShare(
                 seen[tIdx], ctx.counts[tIdx], base, ctx.sumBase[tIdx],
-                ctx.userTotals[tIdx], ctx.trimTotals[tIdx], distUser[tIdx], distTrim[tIdx]
+                ctx.userTotals[tIdx], distUser[tIdx]
             );
 
             distUser[tIdx] += userShare;
-            distTrim[tIdx] += trimShare;
 
-            _transferSurplusShares(
+            _transferSurplusUserShare(
                 tradeInfos[i].orderUid,
                 token,
                 outTransfers[payIdx].account,
                 userShare,
-                trimShare,
-                surplusInfo,
                 bonuses,
                 payIdx
             );
         }
     }
 
-    /// @dev Computes user and trim shares for a single payout.
-    function _computeShares(
+    /// @dev Computes user share for a single payout.
+    function _computeUserShare(
         uint256 seen,
         uint256 count,
         uint256 base,
         uint256 sumBase,
         uint256 userTotal,
-        uint256 trimTotal,
-        uint256 distUser,
-        uint256 distTrim
-    ) private pure returns (uint256 userShare, uint256 trimShare) {
+        uint256 distUser
+    ) private pure returns (uint256 userShare) {
         if (seen == count) {
             // Last one gets remainder to avoid rounding dust
             userShare = userTotal - distUser;
-            trimShare = trimTotal - distTrim;
         } else {
             userShare = (userTotal * base) / sumBase;
-            trimShare = (trimTotal * base) / sumBase;
         }
     }
 
-    /// @dev Transfers surplus shares to user and trim receiver.
-    function _transferSurplusShares(
+    /// @dev Transfers surplus share to user.
+    function _transferSurplusUserShare(
         bytes memory orderUid,
         IERC20 token,
         address userAccount,
         uint256 userShare,
-        uint256 trimShare,
-        SettlementTypes.SurplusFeeInfo calldata surplusInfo,
         uint256[] memory bonuses,
         uint256 payIdx
     ) private {
@@ -647,12 +649,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             bonuses[payIdx] += userShare;
             TransferLib.safeTransfer(token, userAccount, userShare);
             emit SurplusFeeUserPaid(orderUid, address(token), userAccount, userShare);
-        }
-
-        if (trimShare > 0) {
-            address receiver = surplusInfo.trimReceiver == address(0) ? userAccount : surplusInfo.trimReceiver;
-            TransferLib.safeTransfer(token, receiver, trimShare);
-            emit SurplusFeePaid(address(token), receiver, surplusInfo.feeBps, trimShare, surplusInfo.flag);
         }
     }
 
