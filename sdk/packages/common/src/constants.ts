@@ -56,17 +56,18 @@ export const EIP712_DOMAIN = {
  * Order type hash (keccak256 of the Order struct type)
  */
 export const ORDER_TYPE_HASH =
-  '0x' +
-  // keccak256("Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromAmount,uint256 toAmount,uint32 validTo,bytes32 appData,bytes32 kind,bool partiallyFillable,CommissionInfo[] commissionInfos)CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)")
-  'a2a5f5e78e97aaf0ee3d8a5b0d0e4a2b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3';
+  // keccak256(
+  //   "Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromAmount,uint256 toAmount,uint32 validTo,bytes32 appData,bytes32 kind,bool partiallyFillable,CommissionInfo[] commissionInfos)" +
+  //   "CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)"
+  // )
+  '0x9eeea40e62cee34e62672c21695bf56af35f3d4bde05068148ef5833edd69a56';
 
 /**
  * CommissionInfo type hash
  */
 export const COMMISSION_INFO_TYPE_HASH =
-  '0x' +
   // keccak256("CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)")
-  'b3b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6';
+  '0x1d357b7a0c05f6c621484c8fb8d59e2ee82f774fade16df8f9a901dc9da41819';
 
 /**
  * Balance mode markers

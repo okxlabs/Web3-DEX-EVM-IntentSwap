@@ -3,8 +3,8 @@
  */
 
 import type { Order, CommissionInfo, Adapter, TypedDataDomain } from '@intentswap/sdk-common';
-import { ORDER_KIND_HASH, OrderKind } from '@intentswap/sdk-common';
-import { EIP712_DOMAIN_NAME, EIP712_DOMAIN_VERSION, EIP712_ORDER_TYPES } from '@intentswap/sdk-config';
+import { ORDER_KIND_HASH, hexToBytes } from '@intentswap/sdk-common';
+import { EIP712_DOMAIN_NAME, EIP712_DOMAIN_VERSION } from '@intentswap/sdk-config';
 
 /**
  * EIP-712 type definitions for Order signing
@@ -94,16 +94,4 @@ export async function signOrderEthSign(orderDigest: string, adapter: Adapter): P
   // eth_sign will prefix it with "\x19Ethereum Signed Message:\n32"
   const digestBytes = hexToBytes(orderDigest);
   return adapter.signMessage(digestBytes);
-}
-
-/**
- * Convert hex string to Uint8Array
- */
-function hexToBytes(hex: string): Uint8Array {
-  const cleanHex = hex.startsWith('0x') ? hex.slice(2) : hex;
-  const bytes = new Uint8Array(cleanHex.length / 2);
-  for (let i = 0; i < bytes.length; i++) {
-    bytes[i] = parseInt(cleanHex.substring(i * 2, i * 2 + 2), 16);
-  }
-  return bytes;
 }

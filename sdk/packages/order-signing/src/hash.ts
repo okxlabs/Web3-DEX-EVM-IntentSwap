@@ -4,25 +4,22 @@
  */
 
 import type { Order, CommissionInfo } from '@intentswap/sdk-common';
-import { ORDER_KIND_HASH } from '@intentswap/sdk-common';
+import { ORDER_KIND_HASH, hexToBytes, ORDER_TYPE_HASH, COMMISSION_INFO_TYPE_HASH } from '@intentswap/sdk-common';
+import { ethers } from 'ethers';
 
 /**
- * Simple keccak256 implementation using Web Crypto API polyfill
- * Note: In production, you would use ethers.utils.keccak256 or similar
+ * keccak256 helper using ethers (peer dependency).
  */
 export function keccak256(data: Uint8Array): string {
-  // This is a placeholder - actual implementation would use a crypto library
-  // The ethers adapter will provide the actual implementation
-  throw new Error('Use adapter.keccak256 or ethers.utils.keccak256');
+  return ethers.utils.keccak256(data);
 }
 
 /**
- * ABI encode parameters
+ * ABI encode parameters using ethers (peer dependency).
  */
 export function abiEncode(types: string[], values: unknown[]): Uint8Array {
-  // This is a placeholder - actual implementation would use a crypto library
-  // The ethers adapter will provide the actual implementation
-  throw new Error('Use adapter.abiEncode or ethers.utils.defaultAbiCoder.encode');
+  const encodedHex = ethers.utils.defaultAbiCoder.encode(types, values as any[]);
+  return ethers.utils.arrayify(encodedHex);
 }
 
 /**
@@ -32,16 +29,15 @@ export const TYPE_HASHES = {
   // keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)")
   DOMAIN: '0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f',
 
-  // keccak256("Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromAmount,uint256 toAmount,uint32 validTo,bytes32 appData,bytes32 kind,bool partiallyFillable,CommissionInfo[] commissionInfos)CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)")
-  ORDER:
-    '0x' +
-    'TODO_COMPUTE_ACTUAL_HASH', // This would be computed from the actual type string
+  // keccak256(
+  //   "Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromAmount,uint256 toAmount,uint32 validTo,bytes32 appData,bytes32 kind,bool partiallyFillable,CommissionInfo[] commissionInfos)" +
+  //   "CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)"
+  // )
+  ORDER: ORDER_TYPE_HASH,
 
   // keccak256("CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)")
-  COMMISSION_INFO:
-    '0x' +
-    'TODO_COMPUTE_ACTUAL_HASH', // This would be computed from the actual type string
-};
+  COMMISSION_INFO: COMMISSION_INFO_TYPE_HASH,
+} as const;
 
 /**
  * Compute the EIP-712 domain separator
@@ -54,8 +50,8 @@ export function computeDomainSeparator(
   keccak256Fn: (data: Uint8Array) => string,
   abiEncodeFn: (types: string[], values: unknown[]) => Uint8Array
 ): string {
-  const nameHash = keccak256Fn(new TextEncoder().encode(name));
-  const versionHash = keccak256Fn(new TextEncoder().encode(version));
+  const nameHash = keccak256Fn(ethers.utils.toUtf8Bytes(name));
+  const versionHash = keccak256Fn(ethers.utils.toUtf8Bytes(version));
 
   const encoded = abiEncodeFn(
     ['bytes32', 'bytes32', 'bytes32', 'uint256', 'address'],
@@ -182,16 +178,4 @@ export function computeOrderDigest(
   message.set(structBytes, prefix.length + domainBytes.length);
 
   return keccak256Fn(message);
-}
-
-/**
- * Convert hex string to Uint8Array
- */
-function hexToBytes(hex: string): Uint8Array {
-  const cleanHex = hex.startsWith('0x') ? hex.slice(2) : hex;
-  const bytes = new Uint8Array(cleanHex.length / 2);
-  for (let i = 0; i < bytes.length; i++) {
-    bytes[i] = parseInt(cleanHex.substring(i * 2, i * 2 + 2), 16);
-  }
-  return bytes;
 }
