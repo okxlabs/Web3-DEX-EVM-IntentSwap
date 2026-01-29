@@ -16,62 +16,109 @@ library FeeLib {
     uint256 internal constant TO_TOKEN_COMMISSION = 1 << 254;
     uint256 internal constant IS_TO_B = 1 << 253;
 
-    /// @dev Result of fee validation.
-    struct FeeConfig {
-        bool isFromToken;    // true = fromToken fees, false = toToken fees
-        bool isToB;          // true = ToB (Settlement pays), false = ToC (user direct pays)
+    /// @dev Result of fromToken fee computation.
+    struct FromFeeResult {
+        uint256 totalFee;       // Total fromToken fees (commission + solver)
+        uint256 tocFee;         // ToC fees (user direct pay, deducted from pull)
+        bool isToB;             // Fee fund-flow mode
+        bool solverIsFrom;      // Solver fee is fromToken
+        bool solverIsTo;        // Solver fee is toToken
     }
 
-    /// @dev Computed fee breakdown for a single trade.
-    struct ComputedFees {
-        uint256 totalFromTokenFee;      // Total fromToken fees (commission + solver)
-        uint256 totalToTokenFee;        // Total toToken fees (commission + solver)
-        uint256 tocFromTokenFee;        // ToC fromToken fee (user direct pay)
-        uint256 tobFromTokenFee;        // ToB fromToken fee (Settlement pays pre-swap)
-    }
-
-    /// @notice Validates commission infos and returns fee configuration.
-    /// @dev Enforces:
-    ///   - Max 3 commission entries
-    ///   - Total bps <= 3%
-    ///   - Consistent direction (all fromToken OR all toToken)
-    ///   - Consistent fund-flow (all ToB OR all ToC)
-    /// @param infos Array of commission info from order.
-    /// @return config Fee configuration indicating direction and fund-flow.
-    function validateCommissionInfos(
-        OrderLib.CommissionInfo[] memory infos
-    ) internal pure returns (FeeConfig memory config) {
+    /// @notice Validates commission config and computes fromToken fees in one pass.
+    /// @dev Enforces: max 3 entries, total <= 3%, consistent direction/fund-flow.
+    /// @return result Fee computation result.
+    function validateAndComputeFromFees(
+        OrderLib.CommissionInfo[] memory infos,
+        TradeLib.SolverFeeInfo calldata solverFeeInfo,
+        uint256 fromGross
+    ) internal pure returns (FromFeeResult memory result) {
         require(infos.length <= 3, "too many commission infos");
 
-        uint256 totalBps = 0;
-        bool seenFrom = false;
-        bool seenTo = false;
-        bool seenToB = false;
-        bool seenToC = false;
+        uint256 totalBps;
+        bool seenFrom;
+        bool seenTo;
+        bool seenToB;
+        bool seenToC;
 
+        // Single pass: validate + compute fromToken fees
         for (uint256 i = 0; i < infos.length; i++) {
             OrderLib.CommissionInfo memory info = infos[i];
             totalBps += info.feeBps;
 
             bool isFrom = (info.flag & FROM_TOKEN_COMMISSION) != 0;
             bool isTo = (info.flag & TO_TOKEN_COMMISSION) != 0;
+            bool isToB = (info.flag & IS_TO_B) != 0;
 
-            require(!(isFrom && isTo), "invalid commission direction");
-            require(isFrom || isTo, "missing commission direction");
+            require(!(isFrom && isTo) && (isFrom || isTo), "invalid commission direction");
 
-            if (isFrom) seenFrom = true;
-            if (isTo) seenTo = true;
-            if ((info.flag & IS_TO_B) != 0) seenToB = true;
-            else seenToC = true;
+            // Only track direction/fund-flow when feeBps > 0
+            if (info.feeBps > 0) {
+                if (isFrom) seenFrom = true;
+                if (isTo) seenTo = true;
+                if (isToB) seenToB = true;
+                else seenToC = true;
+            }
+
+            // Compute fromToken fee (fee may be 0 due to small amount, which is allowed)
+            if (isFrom && info.feeBps > 0) {
+                uint256 fee = calculateFee(fromGross, info.feeBps);
+                result.totalFee += fee;
+                if (!isToB) result.tocFee += fee;
+            }
         }
 
         require(totalBps <= COMMISSION_MAX_TOTAL_BPS, "commission bps too high");
         require(!(seenFrom && seenTo), "mixed commission directions");
         require(!(seenToB && seenToC), "mixed isToB flags");
 
-        config.isFromToken = seenFrom;
-        config.isToB = seenToB;
+        result.isToB = seenToB;
+
+        // Validate and compute solver fee
+        result.solverIsFrom = solverFeeInfo.feeBps > 0 
+            && (solverFeeInfo.flag & FROM_TOKEN_COMMISSION) != 0 
+            && (solverFeeInfo.flag & TO_TOKEN_COMMISSION) == 0;
+        result.solverIsTo = solverFeeInfo.feeBps > 0 
+            && (solverFeeInfo.flag & TO_TOKEN_COMMISSION) != 0 
+            && (solverFeeInfo.flag & FROM_TOKEN_COMMISSION) == 0;
+
+        if (solverFeeInfo.feeBps > 0) {
+            require(!(result.solverIsFrom && result.solverIsTo), "invalid solver fee direction");
+            if (totalBps > 0) {
+                require(
+                    (seenFrom && result.solverIsFrom) || (seenTo && result.solverIsTo),
+                    "solver/referral fee direction mismatch"
+                );
+            }
+        }
+
+        // Add solver fromToken fee
+        if (result.solverIsFrom) {
+            uint256 fee = calculateFee(fromGross, solverFeeInfo.feeBps);
+            result.totalFee += fee;
+            if ((solverFeeInfo.flag & IS_TO_B) == 0) result.tocFee += fee;
+        }
+
+        require(result.totalFee <= fromGross, "fees exceed from");
     }
+
+    /// @notice Computes toToken fees (commission + solver).
+    function computeToTokenFees(
+        OrderLib.CommissionInfo[] memory infos,
+        TradeLib.SolverFeeInfo calldata solverFeeInfo,
+        uint256 toGross,
+        bool solverIsTo
+    ) internal pure returns (uint256 totalFee) {
+        for (uint256 i = 0; i < infos.length; i++) {
+            if ((infos[i].flag & TO_TOKEN_COMMISSION) == 0 || infos[i].feeBps == 0) continue;
+            totalFee += calculateFee(toGross, infos[i].feeBps);
+        }
+        if (solverIsTo) {
+            totalFee += calculateFee(toGross, solverFeeInfo.feeBps);
+        }
+        require(totalFee <= toGross, "fees exceed to");
+    }
+
 
     /// @notice Calculates fee amount from base amount and bps.
     /// @param baseAmount The base amount to calculate fee from.
@@ -83,94 +130,5 @@ library FeeLib {
     ) internal pure returns (uint256 feeAmount) {
         if (feeBps == 0) return 0;
         feeAmount = (baseAmount * feeBps) / COMMISSION_DENOM;
-    }
-
-    /// @notice Computes total fromToken commission fees.
-    /// @param infos Commission info array.
-    /// @param fromAmountGross Gross fromAmount (fee calculation base).
-    /// @return totalFee Total fromToken commission fee.
-    function computeFromTokenCommissionFees(
-        OrderLib.CommissionInfo[] memory infos,
-        uint256 fromAmountGross
-    ) internal pure returns (uint256 totalFee) {
-        for (uint256 i = 0; i < infos.length; i++) {
-            if ((infos[i].flag & FROM_TOKEN_COMMISSION) == 0) continue;
-            totalFee += calculateFee(fromAmountGross, infos[i].feeBps);
-        }
-    }
-
-    /// @notice Computes total toToken commission fees.
-    /// @param infos Commission info array.
-    /// @param toAmountGross Gross toAmount (fee calculation base).
-    /// @return totalFee Total toToken commission fee.
-    function computeToTokenCommissionFees(
-        OrderLib.CommissionInfo[] memory infos,
-        uint256 toAmountGross
-    ) internal pure returns (uint256 totalFee) {
-        for (uint256 i = 0; i < infos.length; i++) {
-            if ((infos[i].flag & TO_TOKEN_COMMISSION) == 0) continue;
-            totalFee += calculateFee(toAmountGross, infos[i].feeBps);
-        }
-    }
-
-    /// @notice Computes solver fee for fromToken side.
-    /// @param solverFeeInfo Solver fee configuration.
-    /// @param fromAmountGross Gross fromAmount.
-    /// @return fee Computed solver fee (0 if not applicable).
-    function computeFromTokenSolverFee(
-        TradeLib.SolverFeeInfo calldata solverFeeInfo,
-        uint256 fromAmountGross
-    ) internal pure returns (uint256 fee) {
-        if (solverFeeInfo.feeBps == 0) return 0;
-        if ((solverFeeInfo.flag & FROM_TOKEN_COMMISSION) == 0) return 0;
-        if ((solverFeeInfo.flag & TO_TOKEN_COMMISSION) != 0) return 0;
-
-        fee = calculateFee(fromAmountGross, solverFeeInfo.feeBps);
-    }
-
-    /// @notice Computes solver fee for toToken side.
-    /// @param solverFeeInfo Solver fee configuration.
-    /// @param toAmountGross Gross toAmount.
-    /// @return fee Computed solver fee (0 if not applicable).
-    function computeToTokenSolverFee(
-        TradeLib.SolverFeeInfo calldata solverFeeInfo,
-        uint256 toAmountGross
-    ) internal pure returns (uint256 fee) {
-        if (solverFeeInfo.feeBps == 0) return 0;
-        if ((solverFeeInfo.flag & TO_TOKEN_COMMISSION) == 0) return 0;
-        if ((solverFeeInfo.flag & FROM_TOKEN_COMMISSION) != 0) return 0;
-
-        fee = calculateFee(toAmountGross, solverFeeInfo.feeBps);
-    }
-
-    /// @notice Checks if solver fee is for ToB fund-flow.
-    /// @param solverFeeInfo Solver fee configuration.
-    /// @return True if ToB, false if ToC.
-    function isSolverFeeToB(
-        TradeLib.SolverFeeInfo calldata solverFeeInfo
-    ) internal pure returns (bool) {
-        return (solverFeeInfo.flag & IS_TO_B) != 0;
-    }
-
-    /// @notice Checks if solver fee applies to fromToken.
-    /// @param solverFeeInfo Solver fee configuration.
-    /// @return True if fromToken fee.
-    function isSolverFeeFromToken(
-        TradeLib.SolverFeeInfo calldata solverFeeInfo
-    ) internal pure returns (bool) {
-        if (solverFeeInfo.feeBps == 0) return false;
-        return (solverFeeInfo.flag & FROM_TOKEN_COMMISSION) != 0
-            && (solverFeeInfo.flag & TO_TOKEN_COMMISSION) == 0;
-    }
-
-    /// @notice Checks if solver fee applies to toToken.
-    /// @param solverFeeInfo Solver fee configuration.
-    /// @return True if toToken fee.
-    function isSolverFeeToToken(
-        TradeLib.SolverFeeInfo calldata solverFeeInfo
-    ) internal pure returns (bool) {
-        if (solverFeeInfo.feeBps == 0) return false;
-        return (solverFeeInfo.flag & TO_TOKEN_COMMISSION) != 0
-            && (solverFeeInfo.flag & FROM_TOKEN_COMMISSION) == 0;
     }
 }

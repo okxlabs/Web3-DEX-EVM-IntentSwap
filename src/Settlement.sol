@@ -283,29 +283,31 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         SettlementTypes.TradeInfo[] memory tradeInfos,
         uint256 tradeIndex
     ) internal {
-        // Step 1: Recover order from trade
         recoverOrderFromTrade(order, tokens, trade);
 
-        // Step 2: Validate and compute base amounts
-        (uint256 fromGross, uint256 toGross) = _validateAndComputeAmounts(
-            order, clearingPrices[trade.fromTokenIndex], clearingPrices[trade.toTokenIndex],
-            trade.executedAmount, trade.solverFeeInfo
+        // Step 1: Validate order and compute amounts
+        (uint256 fromGross, uint256 fromPrice, uint256 toPrice) = _validateOrder(order.data, clearingPrices, trade);
+
+        // Step 2: Compute all fees via FeeLib
+        FeeLib.FromFeeResult memory feeResult = FeeLib.validateAndComputeFromFees(
+            order.data.commissionInfos, trade.solverFeeInfo, fromGross
         );
-        uint256 netFromForSwap = _netFromForSwap(order.data.commissionInfos, trade.solverFeeInfo, fromGross);
+        uint256 netFromForSwap = fromGross - feeResult.totalFee;
+        uint256 toGross = netFromForSwap.mul(fromPrice).ceilDiv(toPrice);
+        uint256 totalToFee = FeeLib.computeToTokenFees(
+            order.data.commissionInfos, trade.solverFeeInfo, toGross, feeResult.solverIsTo
+        );
 
-        // Step 3: Validate fee config once and enforce solver/referral fee direction consistency.
-        FeeLib.FeeConfig memory feeConfig = _getValidatedFeeConfig(order.data.commissionInfos, trade.solverFeeInfo);
+        // Step 3: Build fee transfers and emit events
+        _buildFromTokenFeeTransfers(order, fromGross, trade.solverFeeInfo, builder, feeResult);
+        _buildToTokenFeeTransfers(order, toGross, trade.solverFeeInfo, builder, feeResult.solverIsTo);
 
-        // Step 4: Process fromToken fees
-        uint256 netInAmount = _processFromTokenFees(order, fromGross, trade.solverFeeInfo, builder, feeConfig);
+        // Step 4: Update state and finalize
+        _updateFilledAmount(order.uid, order.data.fromAmount, fromGross);
+        _addInTransfer(builder, order.owner, order.data.fromTokenAddress, fromGross - feeResult.tocFee);
+        uint256 userPayoutIndex = builder.outCount;
+        _addOutTransfer(builder, order.receiver, order.data.toTokenAddress, toGross - totalToFee);
 
-        // Step 5: Process toToken fees and add user payout
-        uint256 userPayoutIndex = _processToTokenFeesAndPayout(order, toGross, trade.solverFeeInfo, builder, feeConfig);
-
-        // Step 6: Add main pull transfer
-        _addInTransfer(builder, order.owner, order.data.fromTokenAddress, netInAmount);
-
-        // Step 7: Store trade info
         tradeInfos[tradeIndex] = SettlementTypes.TradeInfo({
             orderUid: order.uid,
             owner: order.owner,
@@ -317,163 +319,92 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         });
     }
 
-    function _netFromForSwap(
-        OrderLib.CommissionInfo[] memory infos,
-        TradeLib.SolverFeeInfo calldata solverFeeInfo,
-        uint256 fromGross
-    ) private pure returns (uint256) {
-        uint256 fromFees = FeeLib.computeFromTokenCommissionFees(infos, fromGross)
-            + FeeLib.computeFromTokenSolverFee(solverFeeInfo, fromGross);
-        require(fromFees <= fromGross, "fees exceed from");
-        return fromGross - fromFees;
-    }
-
-    /// @dev Validates order and computes gross sell/buy amounts.
-    /// @notice Single responsibility: validation + amount calculation.
-    function _validateAndComputeAmounts(
-        RecoveredOrder memory order,
-        uint256 fromPrice,
-        uint256 toPrice,
-        uint256 executedAmount,
-        TradeLib.SolverFeeInfo calldata solverFeeInfo
-    ) internal returns (uint256 fromGross, uint256 toGross) {
-        OrderLib.Data memory data = order.data;
-
-        // Validate order
+    /// @dev Validates order basics and returns computed amounts.
+    function _validateOrder(
+        OrderLib.Data memory data,
+        uint256[] calldata clearingPrices,
+        TradeLib.Data calldata trade
+    ) private view returns (uint256 fromGross, uint256 fromPrice, uint256 toPrice) {
         require(data.validTo >= block.timestamp, "order expired");
+        fromPrice = clearingPrices[trade.fromTokenIndex];
+        toPrice = clearingPrices[trade.toTokenIndex];
         require(data.fromAmount.mul(fromPrice) >= data.toAmount.mul(toPrice), "limit price not respected");
-
-        // Compute gross sell
-        fromGross = data.partiallyFillable ? executedAmount : data.fromAmount;
-
-        // Compute net sell for swap (deduct fromToken fees)
-        uint256 fromFees = FeeLib.computeFromTokenCommissionFees(data.commissionInfos, fromGross)
-            + FeeLib.computeFromTokenSolverFee(solverFeeInfo, fromGross);
-        require(fromFees <= fromGross, "fees exceed from");
-
-        // Compute gross buy from net sell
-        uint256 netFrom = fromGross - fromFees;
-        toGross = netFrom.mul(fromPrice).ceilDiv(toPrice);
-
-        // Update filled amount
-        uint256 newFilled = filledAmount[order.uid].add(fromGross);
-        require(newFilled <= data.fromAmount, "order filled");
-        filledAmount[order.uid] = newFilled;
+        fromGross = data.partiallyFillable ? trade.executedAmount : data.fromAmount;
     }
 
-    /// @dev Processes all fromToken fees for a trade.
-    /// @notice Single responsibility: fromToken fee handling.
-    /// @return netInAmount Amount to pull after ToC deductions.
-    function _processFromTokenFees(
+    /// @dev Builds fromToken fee transfers and emits events.
+    function _buildFromTokenFeeTransfers(
         RecoveredOrder memory order,
         uint256 fromGross,
         TradeLib.SolverFeeInfo calldata solverFeeInfo,
         SettlementTypes.TransferBuilder memory builder,
-        FeeLib.FeeConfig memory config
-    ) internal returns (uint256 netInAmount) {
+        FeeLib.FromFeeResult memory feeResult
+    ) private {
         OrderLib.CommissionInfo[] memory infos = order.data.commissionInfos;
-        uint256 tocTotal = 0;
+        IERC20 token = order.data.fromTokenAddress;
 
-        // Process commission fees if fromToken
-        if (config.isFromToken && infos.length > 0) {
-            if (config.isToB) {
-                _addToBFromTokenCommissions(order, infos, fromGross, builder);
+        for (uint256 i = 0; i < infos.length; i++) {
+            if ((infos[i].flag & FeeLib.FROM_TOKEN_COMMISSION) == 0 || infos[i].feeBps == 0) continue;
+            uint256 fee = FeeLib.calculateFee(fromGross, infos[i].feeBps);
+            if (fee == 0) continue;
+
+            emit CommissionFeePaid(order.uid, address(token), infos[i].referAddress, infos[i].feeBps, fee, infos[i].flag);
+            if (feeResult.isToB) {
+                _addToBFromTransfer(builder, order.uid, token, infos[i].referAddress, infos[i].feeBps, fee, infos[i].flag);
             } else {
-                tocTotal += _addToCFromTokenCommissions(order, infos, fromGross, builder);
+                _addToCTransfer(builder, order.owner, token, infos[i].referAddress, fee);
             }
         }
 
-        // Process solver fee if fromToken
-        if (FeeLib.isSolverFeeFromToken(solverFeeInfo)) {
-            uint256 fee = FeeLib.computeFromTokenSolverFee(solverFeeInfo, fromGross);
+        // Solver fromToken fee
+        if (feeResult.solverIsFrom) {
+            uint256 fee = FeeLib.calculateFee(fromGross, solverFeeInfo.feeBps);
             if (fee > 0) {
-                _emitSolverFee(order.uid, order.data.fromTokenAddress, solverFeeInfo, fee);
-                if (FeeLib.isSolverFeeToB(solverFeeInfo)) {
-                    _addToBFromTokenSolverFee(order, solverFeeInfo, fee, builder);
+                _emitSolverFee(order.uid, token, solverFeeInfo, fee);
+                if ((solverFeeInfo.flag & FeeLib.IS_TO_B) != 0) {
+                    _addToBFromTransfer(builder, order.uid, token, solverFeeInfo.solverAddr, solverFeeInfo.feeBps, fee, solverFeeInfo.flag);
                 } else {
-                    tocTotal += fee;
-                    _addToCTransfer(builder, order.owner, order.data.fromTokenAddress, solverFeeInfo.solverAddr, fee);
+                    _addToCTransfer(builder, order.owner, token, solverFeeInfo.solverAddr, fee);
                 }
             }
         }
-
-        require(tocTotal <= fromGross, "fees exceed from");
-        netInAmount = fromGross - tocTotal;
     }
 
-    /// @dev Processes toToken fees and adds user payout.
-    /// @notice Single responsibility: toToken fee handling + user payout.
-    /// @return userPayoutIndex Index of user payout in outTransfers.
-    function _processToTokenFeesAndPayout(
+    /// @dev Builds toToken fee transfers and emits events.
+    function _buildToTokenFeeTransfers(
         RecoveredOrder memory order,
         uint256 toGross,
         TradeLib.SolverFeeInfo calldata solverFeeInfo,
         SettlementTypes.TransferBuilder memory builder,
-        FeeLib.FeeConfig memory config
-    ) internal returns (uint256 userPayoutIndex) {
+        bool solverIsTo
+    ) private {
         OrderLib.CommissionInfo[] memory infos = order.data.commissionInfos;
-        uint256 totalFees = 0;
+        IERC20 token = order.data.toTokenAddress;
 
-        // Process commission fees if toToken
-        if (!config.isFromToken && infos.length > 0) {
-            totalFees += _addToTokenCommissions(order, infos, toGross, builder);
+        for (uint256 i = 0; i < infos.length; i++) {
+            if ((infos[i].flag & FeeLib.TO_TOKEN_COMMISSION) == 0 || infos[i].feeBps == 0) continue;
+            uint256 fee = FeeLib.calculateFee(toGross, infos[i].feeBps);
+            if (fee == 0) continue;
+
+            emit CommissionFeePaid(order.uid, address(token), infos[i].referAddress, infos[i].feeBps, fee, infos[i].flag);
+            _addOutTransfer(builder, infos[i].referAddress, token, fee);
         }
 
-        // Process solver fee if toToken
-        if (FeeLib.isSolverFeeToToken(solverFeeInfo)) {
-            uint256 fee = FeeLib.computeToTokenSolverFee(solverFeeInfo, toGross);
+        // Solver toToken fee
+        if (solverIsTo) {
+            uint256 fee = FeeLib.calculateFee(toGross, solverFeeInfo.feeBps);
             if (fee > 0) {
-                totalFees += fee;
-                _emitSolverFee(order.uid, order.data.toTokenAddress, solverFeeInfo, fee);
-                _addOutTransfer(builder, solverFeeInfo.solverAddr, order.data.toTokenAddress, fee);
+                _emitSolverFee(order.uid, token, solverFeeInfo, fee);
+                _addOutTransfer(builder, solverFeeInfo.solverAddr, token, fee);
             }
         }
-
-        require(totalFees <= toGross, "fees exceed to");
-
-        // Add user payout
-        userPayoutIndex = builder.outCount;
-        _addOutTransfer(builder, order.receiver, order.data.toTokenAddress, toGross - totalFees);
     }
 
-    // ============================================================================
-    // FEE CONFIG HELPERS
-    // ============================================================================
-
-    /// @dev Validates commission infos once and returns fee config.
-    /// @notice Centralizes fee config validation to avoid duplicate calls.
-    function _getValidatedFeeConfig(
-        OrderLib.CommissionInfo[] memory infos,
-        TradeLib.SolverFeeInfo calldata solverFeeInfo
-    ) private pure returns (FeeLib.FeeConfig memory config) {
-        bool hasReferralFee = false;
-        for (uint256 i = 0; i < infos.length; i++) {
-            if (infos[i].feeBps > 0) {
-                hasReferralFee = true;
-                break;
-            }
-        }
-
-        if (infos.length > 0) {
-            config = FeeLib.validateCommissionInfos(infos);
-        }
-
-        // No solver fee => nothing to validate.
-        if (solverFeeInfo.feeBps == 0) return config;
-
-        bool solverIsFrom = (solverFeeInfo.flag & FeeLib.FROM_TOKEN_COMMISSION) != 0;
-        bool solverIsTo = (solverFeeInfo.flag & FeeLib.TO_TOKEN_COMMISSION) != 0;
-
-        // Solver fee must specify exactly one direction bit.
-        require(!(solverIsFrom && solverIsTo), "invalid solver fee direction");
-
-        // When referral fee is effectively enabled, enforce same direction.
-        if (hasReferralFee) {
-            require(
-                (config.isFromToken && solverIsFrom) || (!config.isFromToken && solverIsTo),
-                "solver/referral fee direction mismatch"
-            );
-        }
+    /// @dev Updates filled amount with overflow check.
+    function _updateFilledAmount(bytes memory uid, uint256 maxAmount, uint256 fillAmount) private {
+        uint256 newFilled = filledAmount[uid].add(fillAmount);
+        require(newFilled <= maxAmount, "order filled");
+        filledAmount[uid] = newFilled;
     }
 
     // ============================================================================
@@ -501,73 +432,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
     function _addToBFromTransfer(SettlementTypes.TransferBuilder memory b, bytes memory uid, IERC20 token, address recipient, uint256 feeBps, uint256 amount, uint256 flag) private pure {
         b.tobFromTransfers[b.tobFromCount++] = SettlementTypes.ToBFromTokenFeeTransfer(uid, token, recipient, feeBps, amount, flag);
-    }
-
-    // ============================================================================
-    // FEE PROCESSING HELPERS - Build fee transfers
-    // ============================================================================
-
-    /// @dev Adds ToC fromToken commission transfers.
-    function _addToCFromTokenCommissions(
-        RecoveredOrder memory order,
-        OrderLib.CommissionInfo[] memory infos,
-        uint256 fromGross,
-        SettlementTypes.TransferBuilder memory builder
-    ) private returns (uint256 total) {
-        for (uint256 i = 0; i < infos.length; i++) {
-            if ((infos[i].flag & FeeLib.FROM_TOKEN_COMMISSION) == 0 || infos[i].feeBps == 0) continue;
-            uint256 fee = FeeLib.calculateFee(fromGross, infos[i].feeBps);
-            if (fee == 0) continue;
-
-            total += fee;
-            emit CommissionFeePaid(order.uid, address(order.data.fromTokenAddress), infos[i].referAddress, infos[i].feeBps, fee, infos[i].flag);
-            _addToCTransfer(builder, order.owner, order.data.fromTokenAddress, infos[i].referAddress, fee);
-        }
-    }
-
-    /// @dev Adds ToB fromToken commission transfers.
-    function _addToBFromTokenCommissions(
-        RecoveredOrder memory order,
-        OrderLib.CommissionInfo[] memory infos,
-        uint256 fromGross,
-        SettlementTypes.TransferBuilder memory builder
-    ) private {
-        for (uint256 i = 0; i < infos.length; i++) {
-            if ((infos[i].flag & FeeLib.FROM_TOKEN_COMMISSION) == 0 || infos[i].feeBps == 0) continue;
-            uint256 fee = FeeLib.calculateFee(fromGross, infos[i].feeBps);
-            if (fee == 0) continue;
-
-            emit CommissionFeePaid(order.uid, address(order.data.fromTokenAddress), infos[i].referAddress, infos[i].feeBps, fee, infos[i].flag);
-            _addToBFromTransfer(builder, order.uid, order.data.fromTokenAddress, infos[i].referAddress, infos[i].feeBps, fee, infos[i].flag);
-        }
-    }
-
-    /// @dev Adds toToken commission transfers.
-    function _addToTokenCommissions(
-        RecoveredOrder memory order,
-        OrderLib.CommissionInfo[] memory infos,
-        uint256 toGross,
-        SettlementTypes.TransferBuilder memory builder
-    ) private returns (uint256 total) {
-        for (uint256 i = 0; i < infos.length; i++) {
-            if ((infos[i].flag & FeeLib.TO_TOKEN_COMMISSION) == 0 || infos[i].feeBps == 0) continue;
-            uint256 fee = FeeLib.calculateFee(toGross, infos[i].feeBps);
-            if (fee == 0) continue;
-
-            total += fee;
-            emit CommissionFeePaid(order.uid, address(order.data.toTokenAddress), infos[i].referAddress, infos[i].feeBps, fee, infos[i].flag);
-            _addOutTransfer(builder, infos[i].referAddress, order.data.toTokenAddress, fee);
-        }
-    }
-
-    /// @dev Adds ToB fromToken solver fee transfer.
-    function _addToBFromTokenSolverFee(
-        RecoveredOrder memory order,
-        TradeLib.SolverFeeInfo calldata info,
-        uint256 fee,
-        SettlementTypes.TransferBuilder memory builder
-    ) private pure {
-        _addToBFromTransfer(builder, order.uid, order.data.fromTokenAddress, info.solverAddr, info.feeBps, fee, info.flag);
     }
 
     // ============================================================================
