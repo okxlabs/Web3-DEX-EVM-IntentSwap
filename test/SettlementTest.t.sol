@@ -122,14 +122,12 @@ contract SettlementTest is Test {
         });
 
         uint256 trader1BalanceBefore = tokenA.balanceOf(trader1);
-        uint256 settlementBalanceBefore = tokenB.balanceOf(address(settlement));
-
         // Act
         vm.prank(solver);
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
 
-        // Assert: trader1 sells 100 tokenA
-        assertEq(tokenA.balanceOf(trader1), trader1BalanceBefore - 100 ether, "trader1 should sell 100 tokenA");
+        // Assert: fromToken residual is refunded after settlement
+        assertEq(tokenA.balanceOf(trader1), trader1BalanceBefore, "trader1 should be refunded fromToken");
         // Note: trader receives base payout (100 ether) + surplus (remaining tokenB in Settlement)
         // Settlement had 2000 ether, after payout 100 ether, surplus = 1900 ether distributed to trader
         assertGt(tokenB.balanceOf(trader1), 100 ether, "trader1 should receive at least 100 tokenB");

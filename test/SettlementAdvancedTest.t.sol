@@ -104,8 +104,8 @@ contract SettlementAdvancedTest is Test {
         vm.prank(solver);
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
 
-        // Should only sell 50 ether (partial)
-        assertEq(tokenA.balanceOf(trader1), balanceBefore - 50 ether, "should sell partial amount");
+        // FromToken residuals are refunded after settlement (no swap interactions here)
+        assertEq(tokenA.balanceOf(trader1), balanceBefore, "should refund fromToken residual");
 
         // Verify filledAmount is updated
         // Note: A second fill would need more tokenB in settlement and same order signature
@@ -136,8 +136,8 @@ contract SettlementAdvancedTest is Test {
         vm.prank(solver);
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
 
-        // Should sell full 100 ether despite executedAmount = 50
-        assertEq(tokenA.balanceOf(trader1), balanceBefore - 100 ether, "non-partial should fill completely");
+        // FromToken residuals are refunded after settlement (no swap interactions here)
+        assertEq(tokenA.balanceOf(trader1), balanceBefore, "should refund fromToken residual");
     }
 
     // ============================================================================
@@ -370,6 +370,30 @@ contract SettlementAdvancedTest is Test {
 
         vm.prank(solver);
         vm.expectRevert("tokens/prices length mismatch");
+        settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
+    }
+
+    /// @notice Test trades must be ordered by toTokenIndex
+    function test_settle_revertIfTradesNotOrdered() public {
+        IERC20[] memory tokens = new IERC20[](3);
+        tokens[0] = IERC20(address(tokenA));
+        tokens[1] = IERC20(address(tokenB));
+        tokens[2] = IERC20(address(tokenC));
+
+        uint256[] memory prices = new uint256[](3);
+        prices[0] = 1 ether;
+        prices[1] = 1 ether;
+        prices[2] = 1 ether;
+
+        TradeLib.Data[] memory trades = new TradeLib.Data[](2);
+        trades[0] = _createBasicTradeWithBuyToken(trader1PrivateKey, 0, 2, 50 ether, 50 ether);
+        trades[1] = _createBasicTradeWithBuyToken(trader2PrivateKey, 0, 1, 75 ether, 75 ether);
+
+        (InteractionLib.Data[][3] memory interactions, SettlementTypes.SurplusFeeInfo memory surplusInfo)
+            = _defaultParams();
+
+        vm.prank(solver);
+        vm.expectRevert("toTokenIndex must be greater than previous");
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
     }
 
