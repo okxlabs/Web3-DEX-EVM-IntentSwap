@@ -97,6 +97,19 @@ clean_cache() {
   (cd "$REPO_ROOT/sdk" && pnpm -w -r clean 2>/dev/null || true)
 }
 
+install_dependencies() {
+  require_cmd pnpm
+  log "Installing SDK dependencies ..."
+  (cd "$REPO_ROOT/sdk" && \
+    if [[ ! -d "node_modules" ]] || [[ ! -f "node_modules/.bin/turbo" ]]; then
+      log "Installing dependencies (node_modules missing or incomplete) ..."
+      pnpm install --no-frozen-lockfile
+    else
+      log "Dependencies already installed, skipping install"
+    fi
+  )
+}
+
 build_sdk() {
   require_cmd pnpm
   log "Building SDK workspace (pnpm) ..."
@@ -126,6 +139,7 @@ main() {
 
   start_anvil_if_needed
   deploy_local
+  install_dependencies
   build_sdk
   run_e2e_with_bun
 }
