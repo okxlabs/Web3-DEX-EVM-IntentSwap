@@ -2,32 +2,15 @@
  * EIP-712 typed data signing utilities for IntentSwap orders
  */
 
-import type { Order, CommissionInfo, Adapter, TypedDataDomain } from '@intentswap/sdk-common';
+import type { Adapter, CommissionInfo, Order, TypedDataDomain } from '@intentswap/sdk-common';
 import { ORDER_KIND_HASH, hexToBytes } from '@intentswap/sdk-common';
-import { EIP712_DOMAIN_NAME, EIP712_DOMAIN_VERSION } from '@intentswap/sdk-config';
+import { EIP712_DOMAIN_NAME, EIP712_DOMAIN_VERSION, EIP712_ORDER_TYPES } from '@intentswap/sdk-config';
 
 /**
  * EIP-712 type definitions for Order signing
+ * Re-exported from config for convenience
  */
-export const ORDER_TYPES = {
-  Order: [
-    { name: 'fromTokenAddress', type: 'address' },
-    { name: 'toTokenAddress', type: 'address' },
-    { name: 'receiver', type: 'address' },
-    { name: 'fromAmount', type: 'uint256' },
-    { name: 'toAmount', type: 'uint256' },
-    { name: 'validTo', type: 'uint32' },
-    { name: 'appData', type: 'bytes32' },
-    { name: 'kind', type: 'bytes32' },
-    { name: 'partiallyFillable', type: 'bool' },
-    { name: 'commissionInfos', type: 'CommissionInfo[]' },
-  ],
-  CommissionInfo: [
-    { name: 'feeBps', type: 'uint256' },
-    { name: 'referAddress', type: 'address' },
-    { name: 'flag', type: 'uint256' },
-  ],
-};
+export const ORDER_TYPES = EIP712_ORDER_TYPES;
 
 /**
  * Create EIP-712 domain for a specific chain and settlement contract

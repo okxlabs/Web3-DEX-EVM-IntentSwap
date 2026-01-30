@@ -3,7 +3,7 @@
  */
 
 import { ORDER_UID_LENGTH, RECEIVER_SAME_AS_OWNER } from './constants';
-import type { Order, OrderForSigning, CommissionInfo, CommissionInfoForSigning } from './types';
+import type { CommissionInfo, CommissionInfoForSigning, Order, OrderForSigning } from './types';
 import { ORDER_KIND_HASH, OrderKind } from './types';
 
 /**
@@ -214,7 +214,7 @@ export function validateOrder(order: Order): void {
 }
 
 /**
- * Normalizes an address to checksum format
+ * Normalizes an address to lowercase format
  */
 export function normalizeAddress(address: string): string {
   return address.toLowerCase();
