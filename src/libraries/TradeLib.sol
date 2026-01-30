@@ -113,9 +113,37 @@ library TradeLib {
         pure
         returns (OrderLib.CommissionInfo[] memory copied)
     {
-        copied = new OrderLib.CommissionInfo[](infos.length);
-        for (uint256 i = 0; i < infos.length; i++) {
-            copied[i] = infos[i];
+        assembly {
+            let length := infos.length
+
+            // Get free memory pointer
+            copied := mload(0x40)
+
+            // Memory layout for struct[] memory:
+            // [0..32): array length
+            // [32..32+length*32): pointer array (each points to a struct)
+            // [32+length*32..end): struct data (each struct = 96 bytes)
+            // Total size = 32 + length * 32 + length * 96 = 32 + length * 128
+            mstore(0x40, add(copied, add(32, mul(length, 128))))
+
+            // Store length
+            mstore(copied, length)
+
+            // Calculate positions
+            let ptrArrayStart := add(copied, 32)
+            let dataStart := add(ptrArrayStart, mul(length, 32))
+
+            // Copy each struct
+            for { let i := 0 } lt(i, length) { i := add(i, 1) } {
+                // Position of struct data in memory
+                let structPtr := add(dataStart, mul(i, 96))
+
+                // Store pointer in pointer array
+                mstore(add(ptrArrayStart, mul(i, 32)), structPtr)
+
+                // Copy 96 bytes from calldata to memory
+                calldatacopy(structPtr, add(infos.offset, mul(i, 96)), 96)
+            }
         }
     }
 }
