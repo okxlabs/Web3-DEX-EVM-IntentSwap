@@ -80,7 +80,7 @@ describe('OrderSigningUtils', () => {
     it('should convert kind to bytes32 hash', () => {
       const message = OrderSigningUtils.orderToMessage(testOrder);
 
-      // KIND_SELL hash
+      // KIND_EXACTIN hash
       expect(message.kind).toBe('0x39124995febcd74fadbdf9bbad44826dab79bc9478b4965fd0d2381c0d649b2c');
     });
   });

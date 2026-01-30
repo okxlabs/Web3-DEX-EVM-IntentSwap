@@ -105,9 +105,9 @@ library TradeLib {
             Signing.Scheme signingScheme
         )
     {
-        // NOTE: Only sell orders are supported by the current design.
-        require(flags & 0x01 == 0, "only sell supported");
-        kind = OrderLib.KIND_SELL;
+        // NOTE: Only exactIn orders are supported by the current design.
+        require(flags & 0x01 == 0, "only exactIn supported");
+        kind = OrderLib.KIND_EXACTIN;
         partiallyFillable = flags & 0x02 != 0;
 
         // NOTE: Take advantage of the fact that Solidity will revert if the

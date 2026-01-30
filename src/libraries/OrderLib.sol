@@ -60,16 +60,16 @@ library OrderLib {
         "CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)"
     );
 
-    /// @dev The marker value for a sell order for computing the order struct
+    /// @dev The marker value for an exactIn order for computing the order struct
     /// hash. This allows the EIP-712 compatible wallets to display a
     /// descriptive string for the order kind (instead of 0 or 1).
     ///
     /// This value is pre-computed from the following expression:
     /// ```
-    /// keccak256("sell")
+    /// keccak256("exactIn")
     /// ```
-    bytes32 internal constant KIND_SELL =
-        hex"f3b277728b3fee749481eb3e0b3b48980dbbab78658fc419025cb16eee346775";
+    bytes32 internal constant KIND_EXACTIN =
+        hex"39124995febcd74fadbdf9bbad44826dab79bc9478b4965fd0d2381c0d649b2c";
 
     /// @dev The OrderKind marker value for a buy order for computing the order
     /// struct hash.

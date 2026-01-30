@@ -779,7 +779,7 @@ contract SettlementAdvancedTest is Test {
         order.toAmount = trade.toAmount;
         order.validTo = trade.validTo;
         order.appData = trade.appData;
-        order.kind = OrderLib.KIND_SELL;
+        order.kind = OrderLib.KIND_EXACTIN;
         order.partiallyFillable = (trade.flags & 0x02) != 0;
         order.commissionInfos = trade.commissionInfos;
 
@@ -937,7 +937,7 @@ contract SettlementAdvancedTest is Test {
         order.toAmount = trade.toAmount;
         order.validTo = trade.validTo;
         order.appData = trade.appData;
-        order.kind = OrderLib.KIND_SELL;
+        order.kind = OrderLib.KIND_EXACTIN;
         order.partiallyFillable = (trade.flags & 0x02) != 0;
         order.commissionInfos = trade.commissionInfos;
 
@@ -959,7 +959,7 @@ contract SettlementAdvancedTest is Test {
         order.toAmount = trade.toAmount;
         order.validTo = trade.validTo;
         order.appData = trade.appData;
-        order.kind = OrderLib.KIND_SELL;
+        order.kind = OrderLib.KIND_EXACTIN;
         order.partiallyFillable = (trade.flags & 0x02) != 0;
         order.commissionInfos = trade.commissionInfos;
 

@@ -184,7 +184,7 @@ contract SigningTest is Test {
             toAmount: 900e18,
             validTo: uint32(block.timestamp + 1 hours),
             appData: bytes32(0),
-            kind: OrderLib.KIND_SELL,
+            kind: OrderLib.KIND_EXACTIN,
             partiallyFillable: false,
             commissionInfos: new OrderLib.CommissionInfo[](0)
         });
