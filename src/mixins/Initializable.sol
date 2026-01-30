@@ -36,10 +36,7 @@ abstract contract Initializable {
      * @dev Modifier to protect an initializer function from being invoked twice.
      */
     modifier initializer() {
-        require(
-            _initializing || _isConstructor() || !_initialized,
-            "Initializable: initialized"
-        );
+        require(_initializing || _isConstructor() || !_initialized, "Initializable: initialized");
 
         bool isTopLevelCall = !_initializing;
         if (isTopLevelCall) {

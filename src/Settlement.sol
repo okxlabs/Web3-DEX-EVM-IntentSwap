@@ -59,12 +59,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     event OrderInvalidated(address indexed owner, bytes orderUid);
 
     event CommissionFeePaid(
-        bytes orderUID,
-        address indexed token,
-        address indexed referral,
-        uint256 feeBps,
-        uint256 feeAmount,
-        uint256 flag
+        bytes orderUID, address indexed token, address indexed referral, uint256 feeBps, uint256 feeAmount, uint256 flag
     );
 
     event SolverFeePaid(
@@ -77,26 +72,12 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     );
 
     event SurplusFeePaid(
-        address indexed token,
-        address indexed trimAddress,
-        uint256 feeBps,
-        uint256 feeAmount,
-        uint256 flag
+        address indexed token, address indexed trimAddress, uint256 feeBps, uint256 feeAmount, uint256 flag
     );
 
-    event SurplusFeeUserPaid(
-        bytes orderUID,
-        address indexed token,
-        address indexed userAddress,
-        uint256 feeAmount
-    );
+    event SurplusFeeUserPaid(bytes orderUID, address indexed token, address indexed userAddress, uint256 feeAmount);
 
-    event FromTokenRefunded(
-        bytes orderUID,
-        address indexed token,
-        address indexed owner,
-        uint256 amount
-    );
+    event FromTokenRefunded(bytes orderUID, address indexed token, address indexed owner, uint256 amount);
 
     // ============ Constructor ============
 
@@ -153,7 +134,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         _executePayouts(result.outTransfers);
 
         // Phase 7: Distribute surplus (returns toToken list to exclude from refund)
-        (IERC20[] memory toTokens, uint256[] memory bonuses) = _distributeSurplus(result.outTransfers, result.tradeInfos, surplusFeeInfo);
+        (IERC20[] memory toTokens, uint256[] memory bonuses) =
+            _distributeSurplus(result.outTransfers, result.tradeInfos, surplusFeeInfo);
 
         // Phase 8: Refund any remaining fromToken balance to users (pro-rata by netFromForSwap).
         // NOTE: Skip fromTokens that are also toTokens (already distributed as surplus).
@@ -170,10 +152,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
     /// @dev Refunds this batch's fromToken residual to users, pro-rata by netFromForSwap.
     /// @param toTokens List of toTokens already distributed as surplus (to exclude).
-    function _refundFromTokenResiduals(
-        SettlementTypes.TradeInfo[] memory tradeInfos,
-        IERC20[] memory toTokens
-    ) private {
+    function _refundFromTokenResiduals(SettlementTypes.TradeInfo[] memory tradeInfos, IERC20[] memory toTokens)
+        private
+    {
         uint256 n = tradeInfos.length;
         if (n == 0) return;
 
@@ -196,7 +177,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
     /// @dev Refunds residual of a single fromToken to users.
     function _refundSingleToken(SettlementTypes.TradeInfo[] memory tradeInfos, IERC20 token) private {
-        uint256 residual = address(token) == TransferLib.BUY_ETH_ADDRESS ? address(this).balance : token.balanceOf(address(this));
+        uint256 residual =
+            address(token) == TransferLib.BUY_ETH_ADDRESS ? address(this).balance : token.balanceOf(address(this));
         if (residual == 0) return;
 
         // Compute total weight and count
@@ -246,7 +228,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     }
 
     function invalidateOrder(bytes calldata orderUid) external {
-        (, address owner, ) = orderUid.extractOrderUidParams();
+        (, address owner,) = orderUid.extractOrderUidParams();
         require(owner == msg.sender, "caller does not own order");
         filledAmount[orderUid] = type(uint256).max;
         emit OrderInvalidated(owner, orderUid);
@@ -306,14 +288,12 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         (uint256 fromGross, uint256 fromPrice, uint256 toPrice) = _validateOrder(order.data, clearingPrices, trade);
 
         // Step 2: Compute all fees via FeeLib
-        FeeLib.FromFeeResult memory feeResult = FeeLib.validateAndComputeFromFees(
-            order.data.commissionInfos, trade.solverFeeInfo, fromGross
-        );
+        FeeLib.FromFeeResult memory feeResult =
+            FeeLib.validateAndComputeFromFees(order.data.commissionInfos, trade.solverFeeInfo, fromGross);
         uint256 netFromForSwap = fromGross - feeResult.totalFee;
         uint256 toGross = netFromForSwap.mul(fromPrice).ceilDiv(toPrice);
-        uint256 totalToFee = FeeLib.computeToTokenFees(
-            order.data.commissionInfos, trade.solverFeeInfo, toGross, feeResult.solverIsTo
-        );
+        uint256 totalToFee =
+            FeeLib.computeToTokenFees(order.data.commissionInfos, trade.solverFeeInfo, toGross, feeResult.solverIsTo);
 
         // Step 3: Build fee transfers and emit events
         _buildFromTokenFeeTransfers(order, fromGross, trade.solverFeeInfo, builder, feeResult);
@@ -337,11 +317,11 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     }
 
     /// @dev Validates order basics and returns computed amounts.
-    function _validateOrder(
-        OrderLib.Data memory data,
-        uint256[] calldata clearingPrices,
-        TradeLib.Data calldata trade
-    ) private view returns (uint256 fromGross, uint256 fromPrice, uint256 toPrice) {
+    function _validateOrder(OrderLib.Data memory data, uint256[] calldata clearingPrices, TradeLib.Data calldata trade)
+        private
+        view
+        returns (uint256 fromGross, uint256 fromPrice, uint256 toPrice)
+    {
         require(data.validTo >= block.timestamp, "order expired");
         fromPrice = clearingPrices[trade.fromTokenIndex];
         toPrice = clearingPrices[trade.toTokenIndex];
@@ -365,9 +345,13 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             uint256 fee = FeeLib.calculateFee(fromGross, infos[i].feeBps);
             if (fee == 0) continue;
 
-            emit CommissionFeePaid(order.uid, address(token), infos[i].referAddress, infos[i].feeBps, fee, infos[i].flag);
+            emit CommissionFeePaid(
+                order.uid, address(token), infos[i].referAddress, infos[i].feeBps, fee, infos[i].flag
+            );
             if (feeResult.isToB) {
-                _addToBFromTransfer(builder, order.uid, token, infos[i].referAddress, infos[i].feeBps, fee, infos[i].flag);
+                _addToBFromTransfer(
+                    builder, order.uid, token, infos[i].referAddress, infos[i].feeBps, fee, infos[i].flag
+                );
             } else {
                 _addToCTransfer(builder, order.owner, token, infos[i].referAddress, fee);
             }
@@ -379,7 +363,15 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             if (fee > 0) {
                 _emitSolverFee(order.uid, token, solverFeeInfo, fee);
                 if ((solverFeeInfo.flag & FeeLib.IS_TO_B) != 0) {
-                    _addToBFromTransfer(builder, order.uid, token, solverFeeInfo.solverAddr, solverFeeInfo.feeBps, fee, solverFeeInfo.flag);
+                    _addToBFromTransfer(
+                        builder,
+                        order.uid,
+                        token,
+                        solverFeeInfo.solverAddr,
+                        solverFeeInfo.feeBps,
+                        fee,
+                        solverFeeInfo.flag
+                    );
                 } else {
                     _addToCTransfer(builder, order.owner, token, solverFeeInfo.solverAddr, fee);
                 }
@@ -403,7 +395,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             uint256 fee = FeeLib.calculateFee(toGross, infos[i].feeBps);
             if (fee == 0) continue;
 
-            emit CommissionFeePaid(order.uid, address(token), infos[i].referAddress, infos[i].feeBps, fee, infos[i].flag);
+            emit CommissionFeePaid(
+                order.uid, address(token), infos[i].referAddress, infos[i].feeBps, fee, infos[i].flag
+            );
             _addOutTransfer(builder, infos[i].referAddress, token, fee);
         }
 
@@ -435,20 +429,41 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         b.tobFromTransfers = new SettlementTypes.ToBFromTokenFeeTransfer[](tradeCount * 4);
     }
 
-    function _addInTransfer(SettlementTypes.TransferBuilder memory b, address account, IERC20 token, uint256 amount) private pure {
+    function _addInTransfer(SettlementTypes.TransferBuilder memory b, address account, IERC20 token, uint256 amount)
+        private
+        pure
+    {
         b.inTransfers[b.inCount++] = TransferLib.Data(account, token, amount);
     }
 
-    function _addOutTransfer(SettlementTypes.TransferBuilder memory b, address account, IERC20 token, uint256 amount) private pure {
+    function _addOutTransfer(SettlementTypes.TransferBuilder memory b, address account, IERC20 token, uint256 amount)
+        private
+        pure
+    {
         b.outTransfers[b.outCount++] = TransferLib.Data(account, token, amount);
     }
 
-    function _addToCTransfer(SettlementTypes.TransferBuilder memory b, address owner, IERC20 token, address recipient, uint256 amount) private pure {
+    function _addToCTransfer(
+        SettlementTypes.TransferBuilder memory b,
+        address owner,
+        IERC20 token,
+        address recipient,
+        uint256 amount
+    ) private pure {
         b.tocFromTransfers[b.tocFromCount++] = SettlementTypes.ToCFromTokenFeeTransfer(owner, token, recipient, amount);
     }
 
-    function _addToBFromTransfer(SettlementTypes.TransferBuilder memory b, bytes memory uid, IERC20 token, address recipient, uint256 feeBps, uint256 amount, uint256 flag) private pure {
-        b.tobFromTransfers[b.tobFromCount++] = SettlementTypes.ToBFromTokenFeeTransfer(uid, token, recipient, feeBps, amount, flag);
+    function _addToBFromTransfer(
+        SettlementTypes.TransferBuilder memory b,
+        bytes memory uid,
+        IERC20 token,
+        address recipient,
+        uint256 feeBps,
+        uint256 amount,
+        uint256 flag
+    ) private pure {
+        b.tobFromTransfers[b.tobFromCount++] =
+            SettlementTypes.ToBFromTokenFeeTransfer(uid, token, recipient, feeBps, amount, flag);
     }
 
     // ============================================================================
@@ -546,16 +561,17 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             }
 
             if (sumBase == 0) continue;
-            uint256 surplus = address(token) == TransferLib.BUY_ETH_ADDRESS
-                ? address(this).balance
-                : token.balanceOf(address(this));
+            uint256 surplus =
+                address(token) == TransferLib.BUY_ETH_ADDRESS ? address(this).balance : token.balanceOf(address(this));
             if (surplus == 0) continue;
 
             uint256 trimTotal = (surplus * surplusInfo.feeBps) / COMMISSION_DENOM;
             uint256 userTotal = surplus - trimTotal;
             if (trimTotal > 0 && surplusInfo.trimReceiver != address(0)) {
                 TransferLib.safeTransfer(token, surplusInfo.trimReceiver, trimTotal);
-                emit SurplusFeePaid(address(token), surplusInfo.trimReceiver, surplusInfo.feeBps, trimTotal, surplusInfo.flag);
+                emit SurplusFeePaid(
+                    address(token), surplusInfo.trimReceiver, surplusInfo.feeBps, trimTotal, surplusInfo.flag
+                );
             }
 
             if (userTotal == 0) continue;
@@ -596,7 +612,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
     /// @dev Safe ERC20 transfer that handles non-standard tokens (e.g., USDT).
     /// @notice Some tokens don't return bool on transfer, this handles both cases.
-    function _emitSolverFee(bytes memory uid, IERC20 token, TradeLib.SolverFeeInfo calldata info, uint256 amount) private {
+    function _emitSolverFee(bytes memory uid, IERC20 token, TradeLib.SolverFeeInfo calldata info, uint256 amount)
+        private
+    {
         emit SolverFeePaid(uid, address(token), info.solverAddr, info.feeBps, amount, info.flag);
     }
 
@@ -620,7 +638,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
     function _freeOrderStorage(mapping(bytes => uint256) storage store, bytes[] calldata uids) private {
         for (uint256 i = 0; i < uids.length; ++i) {
-            (, , uint32 validTo) = uids[i].extractOrderUidParams();
+            (,, uint32 validTo) = uids[i].extractOrderUidParams();
             require(validTo < block.timestamp, "order still valid");
             store[uids[i]] = 0;
         }
@@ -630,21 +648,33 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     // ARRAY FINALIZATION
     // ============================================================================
 
-    function _finalizeArray(TransferLib.Data[] memory src, uint256 len) private pure returns (TransferLib.Data[] memory dst) {
+    function _finalizeArray(TransferLib.Data[] memory src, uint256 len)
+        private
+        pure
+        returns (TransferLib.Data[] memory dst)
+    {
         assembly {
             dst := src
             mstore(dst, len)
         }
     }
 
-    function _finalizeToCArray(SettlementTypes.ToCFromTokenFeeTransfer[] memory src, uint256 len) private pure returns (SettlementTypes.ToCFromTokenFeeTransfer[] memory dst) {
+    function _finalizeToCArray(SettlementTypes.ToCFromTokenFeeTransfer[] memory src, uint256 len)
+        private
+        pure
+        returns (SettlementTypes.ToCFromTokenFeeTransfer[] memory dst)
+    {
         assembly {
             dst := src
             mstore(dst, len)
         }
     }
 
-    function _finalizeToBArray(SettlementTypes.ToBFromTokenFeeTransfer[] memory src, uint256 len) private pure returns (SettlementTypes.ToBFromTokenFeeTransfer[] memory dst) {
+    function _finalizeToBArray(SettlementTypes.ToBFromTokenFeeTransfer[] memory src, uint256 len)
+        private
+        pure
+        returns (SettlementTypes.ToBFromTokenFeeTransfer[] memory dst)
+    {
         assembly {
             dst := src
             mstore(dst, len)

@@ -28,17 +28,7 @@ library InteractionLib {
         assembly ("memory-safe") {
             let freeMemoryPointer := mload(0x40)
             calldatacopy(freeMemoryPointer, callData.offset, callData.length)
-            if iszero(
-                call(
-                    gas(),
-                    target,
-                    value,
-                    freeMemoryPointer,
-                    callData.length,
-                    0,
-                    0
-                )
-            ) {
+            if iszero(call(gas(), target, value, freeMemoryPointer, callData.length, 0, 0)) {
                 returndatacopy(0, 0, returndatasize())
                 revert(0, returndatasize())
             }
@@ -50,9 +40,7 @@ library InteractionLib {
     /// @param interaction Interaction data.
     /// @return result The 4 byte function selector of the call encoded in
     /// this interaction.
-    function selector(
-        Data calldata interaction
-    ) internal pure returns (bytes4 result) {
+    function selector(Data calldata interaction) internal pure returns (bytes4 result) {
         bytes calldata callData = interaction.callData;
         if (callData.length >= 4) {
             // NOTE: Read the first word of the interaction's calldata. The

@@ -70,4 +70,3 @@ contract DeployLocal is Script {
         console2.log("Wrote JSON to:", outPath);
     }
 }
-

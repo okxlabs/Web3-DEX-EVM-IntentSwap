@@ -30,9 +30,7 @@ abstract contract Signing {
     /// @dev The EIP-712 domain type hash used for computing the domain
     /// separator.
     bytes32 private constant DOMAIN_TYPE_HASH =
-        keccak256(
-            "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
-        );
+        keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
 
     /// @dev The EIP-712 domain name used for computing the domain separator.
     bytes32 private constant DOMAIN_NAME = keccak256("OKX Intent Swap");
@@ -41,8 +39,7 @@ abstract contract Signing {
     bytes32 private constant DOMAIN_VERSION = keccak256("v1.0.0");
 
     /// @dev Marker value indicating an order is pre-signed.
-    uint256 private constant PRE_SIGNED =
-        uint256(keccak256("Signing.Scheme.PreSign"));
+    uint256 private constant PRE_SIGNED = uint256(keccak256("Signing.Scheme.PreSign"));
 
     /// @dev The domain separator used for signing orders that gets mixed in
     /// making signatures for different domains incompatible. This domain
@@ -68,15 +65,7 @@ abstract contract Signing {
             chainId := chainid()
         }
 
-        domainSeparator = keccak256(
-            abi.encode(
-                DOMAIN_TYPE_HASH,
-                DOMAIN_NAME,
-                DOMAIN_VERSION,
-                chainId,
-                address(this)
-            )
-        );
+        domainSeparator = keccak256(abi.encode(DOMAIN_TYPE_HASH, DOMAIN_NAME, DOMAIN_VERSION, chainId, address(this)));
     }
 
     /// @dev Sets a presignature for the specified order UID.
@@ -85,7 +74,7 @@ abstract contract Signing {
     /// @param signed True to set the order as tradable with pre-sign, false to
     /// false to unset it.
     function setPreSignature(bytes calldata orderUid, bool signed) external {
-        (, address owner, ) = orderUid.extractOrderUidParams();
+        (, address owner,) = orderUid.extractOrderUidParams();
         require(owner == msg.sender, "cannot presign order");
         if (signed) {
             preSignature[orderUid] = PRE_SIGNED;
@@ -99,11 +88,7 @@ abstract contract Signing {
     /// packing the unique identifier.
     ///
     /// @return recoveredOrder The empty recovered order data.
-    function allocateRecoveredOrder()
-        internal
-        pure
-        returns (RecoveredOrder memory recoveredOrder)
-    {
+    function allocateRecoveredOrder() internal pure returns (RecoveredOrder memory recoveredOrder) {
         recoveredOrder.uid = new bytes(OrderLib.UID_LENGTH);
     }
 
@@ -122,17 +107,9 @@ abstract contract Signing {
         OrderLib.Data memory order = recoveredOrder.data;
 
         Scheme signingScheme = TradeLib.extractOrder(trade, tokens, order);
-        (bytes32 orderDigest, address owner) = recoverOrderSigner(
-            order,
-            signingScheme,
-            trade.signature
-        );
+        (bytes32 orderDigest, address owner) = recoverOrderSigner(order, signingScheme, trade.signature);
 
-        recoveredOrder.uid.packOrderUidParams(
-            orderDigest,
-            owner,
-            order.validTo
-        );
+        recoveredOrder.uid.packOrderUidParams(orderDigest, owner, order.validTo);
         recoveredOrder.owner = owner;
         recoveredOrder.receiver = order.actualReceiver(owner);
     }
@@ -147,11 +124,11 @@ abstract contract Signing {
     /// @param signature The signature bytes.
     /// @return orderDigest The computed order hash.
     /// @return owner The recovered address from the specified signature.
-    function recoverOrderSigner(
-        OrderLib.Data memory order,
-        Scheme signingScheme,
-        bytes calldata signature
-    ) internal view returns (bytes32 orderDigest, address owner) {
+    function recoverOrderSigner(OrderLib.Data memory order, Scheme signingScheme, bytes calldata signature)
+        internal
+        view
+        returns (bytes32 orderDigest, address owner)
+    {
         orderDigest = order.hash(domainSeparator);
         if (signingScheme == Scheme.Eip712) {
             owner = recoverEip712Signer(orderDigest, signature);
@@ -179,14 +156,8 @@ abstract contract Signing {
     ///
     /// @param message The signed message.
     /// @param encodedSignature The encoded signature.
-    function ecdsaRecover(
-        bytes32 message,
-        bytes calldata encodedSignature
-    ) internal pure returns (address signer) {
-        require(
-            encodedSignature.length == ECDSA_SIGNATURE_LENGTH,
-            "malformed ecdsa signature"
-        );
+    function ecdsaRecover(bytes32 message, bytes calldata encodedSignature) internal pure returns (address signer) {
+        require(encodedSignature.length == ECDSA_SIGNATURE_LENGTH, "malformed ecdsa signature");
 
         bytes32 r;
         bytes32 s;
@@ -212,7 +183,7 @@ abstract contract Signing {
     ///
     /// EIP-712 signs typed data. The specifications are described in the
     /// related EIP (<https://eips.ethereum.org/EIPS/eip-712>).
-    /// 
+    ///
     /// EIP-712 signatures are encoded as standard ECDSA signatures as described
     /// in the corresponding decoding function [`ecdsaRecover`].
     ///
@@ -221,10 +192,11 @@ abstract contract Signing {
     /// @param encodedSignature Calldata pointing to tightly packed signature
     /// bytes.
     /// @return owner The address of the signer.
-    function recoverEip712Signer(
-        bytes32 orderDigest,
-        bytes calldata encodedSignature
-    ) internal pure returns (address owner) {
+    function recoverEip712Signer(bytes32 orderDigest, bytes calldata encodedSignature)
+        internal
+        pure
+        returns (address owner)
+    {
         owner = ecdsaRecover(orderDigest, encodedSignature);
     }
 
@@ -243,17 +215,16 @@ abstract contract Signing {
     /// @param encodedSignature Calldata pointing to tightly packed signature
     /// bytes.
     /// @return owner The address of the signer.
-    function recoverEthsignSigner(
-        bytes32 orderDigest,
-        bytes calldata encodedSignature
-    ) internal pure returns (address owner) {
+    function recoverEthsignSigner(bytes32 orderDigest, bytes calldata encodedSignature)
+        internal
+        pure
+        returns (address owner)
+    {
         // The signed message is encoded as:
         // `"\x19Ethereum Signed Message:\n" || length || data`, where
         // the length is a constant (32 bytes) and the data is defined as:
         // `orderDigest`.
-        bytes32 ethsignDigest = keccak256(
-            abi.encodePacked("\x19Ethereum Signed Message:\n32", orderDigest)
-        );
+        bytes32 ethsignDigest = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", orderDigest));
 
         owner = ecdsaRecover(ethsignDigest, encodedSignature);
     }
@@ -277,10 +248,11 @@ abstract contract Signing {
     /// @param orderDigest The EIP-712 signing digest derived from the order
     /// parameters.
     /// @return owner The address of the signer.
-    function recoverEip1271Signer(
-        bytes32 orderDigest,
-        bytes calldata encodedSignature
-    ) internal view returns (address owner) {
+    function recoverEip1271Signer(bytes32 orderDigest, bytes calldata encodedSignature)
+        internal
+        view
+        returns (address owner)
+    {
         // NOTE: Use assembly to read the verifier address from the encoded
         // signature bytes.
         // solhint-disable-next-line no-inline-assembly
@@ -295,8 +267,7 @@ abstract contract Signing {
         bytes calldata signature = encodedSignature[20:];
 
         require(
-            EIP1271Verifier(owner).isValidSignature(orderDigest, signature) ==
-                EIP1271.MAGICVALUE,
+            EIP1271Verifier(owner).isValidSignature(orderDigest, signature) == EIP1271.MAGICVALUE,
             "invalid eip1271 signature"
         );
     }
@@ -309,11 +280,11 @@ abstract contract Signing {
     /// @param encodedSignature The pre-sign signature reprenting the order UID.
     /// @param validTo The order expiry timestamp.
     /// @return owner The address of the signer.
-    function recoverPreSigner(
-        bytes32 orderDigest,
-        bytes calldata encodedSignature,
-        uint32 validTo
-    ) internal view returns (address owner) {
+    function recoverPreSigner(bytes32 orderDigest, bytes calldata encodedSignature, uint32 validTo)
+        internal
+        view
+        returns (address owner)
+    {
         require(encodedSignature.length == 20, "malformed presignature");
         // NOTE: Use assembly to read the owner address from the encoded
         // signature bytes.
@@ -326,9 +297,6 @@ abstract contract Signing {
         bytes memory orderUid = new bytes(OrderLib.UID_LENGTH);
         orderUid.packOrderUidParams(orderDigest, owner, validTo);
 
-        require(
-            preSignature[orderUid] == PRE_SIGNED,
-            "order not presigned"
-        );
+        require(preSignature[orderUid] == PRE_SIGNED, "order not presigned");
     }
 }

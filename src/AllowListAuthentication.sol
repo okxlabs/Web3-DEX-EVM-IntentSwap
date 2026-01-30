@@ -8,11 +8,7 @@ import "./mixins/StorageAccessible.sol";
 
 /// @title Access Control Contract
 /// @author Gnosis Developers
-contract AllowListAuthentication is
-    Authentication,
-    Initializable,
-    StorageAccessible
-{
+contract AllowListAuthentication is Authentication, Initializable, StorageAccessible {
     /// @dev The address of the manager that has permissions to add and remove
     /// solvers.
     address public manager;
@@ -57,10 +53,7 @@ contract AllowListAuthentication is
     /// This modifier assumes that the proxy uses an EIP-1967 compliant storage
     /// slot for the admin.
     modifier onlyManagerOrOwner() {
-        require(
-            manager == msg.sender || EIP1967.getAdmin() == msg.sender,
-            "not authorized"
-        );
+        require(manager == msg.sender || EIP1967.getAdmin() == msg.sender, "not authorized");
         _;
     }
 
@@ -100,9 +93,7 @@ contract AllowListAuthentication is
     }
 
     /// @inheritdoc Authentication
-    function isSolver(
-        address prospectiveSolver
-    ) external view override returns (bool) {
+    function isSolver(address prospectiveSolver) external view override returns (bool) {
         return solvers[prospectiveSolver];
     }
 }

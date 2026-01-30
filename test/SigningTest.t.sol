@@ -120,9 +120,7 @@ contract SigningTest is Test {
         bytes32 orderDigest = order.hash(settlement.domainSeparator());
 
         // eth_sign prepends the message with Ethereum Signed Message prefix
-        bytes32 ethSignDigest = keccak256(
-            abi.encodePacked("\x19Ethereum Signed Message:\n32", orderDigest)
-        );
+        bytes32 ethSignDigest = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", orderDigest));
 
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(TRADER_PRIVATE_KEY, ethSignDigest);
 

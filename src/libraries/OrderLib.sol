@@ -56,9 +56,8 @@ library OrderLib {
         "Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromAmount,uint256 toAmount,uint32 validTo,bytes32 appData,bytes32 kind,bool partiallyFillable,CommissionInfo[] commissionInfos)CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)"
     );
 
-    bytes32 internal constant COMMISSION_INFO_TYPE_HASH = keccak256(
-        "CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)"
-    );
+    bytes32 internal constant COMMISSION_INFO_TYPE_HASH =
+        keccak256("CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)");
 
     /// @dev The marker value for an exactIn order for computing the order struct
     /// hash. This allows the EIP-712 compatible wallets to display a
@@ -68,8 +67,7 @@ library OrderLib {
     /// ```
     /// keccak256("exactIn")
     /// ```
-    bytes32 internal constant KIND_EXACTIN =
-        hex"39124995febcd74fadbdf9bbad44826dab79bc9478b4965fd0d2381c0d649b2c";
+    bytes32 internal constant KIND_EXACTIN = hex"39124995febcd74fadbdf9bbad44826dab79bc9478b4965fd0d2381c0d649b2c";
 
     /// @dev The OrderKind marker value for a buy order for computing the order
     /// struct hash.
@@ -78,8 +76,7 @@ library OrderLib {
     /// ```
     /// keccak256("buy")
     /// ```
-    bytes32 internal constant KIND_BUY =
-        hex"6ed88e868af0a1983e3886d5f3e95a2fafbd6c3450bc229e27342283dc429ccc";
+    bytes32 internal constant KIND_BUY = hex"6ed88e868af0a1983e3886d5f3e95a2fafbd6c3450bc229e27342283dc429ccc";
 
     /// @dev The TokenBalance marker value for using direct ERC20 balances for
     /// computing the order struct hash.
@@ -88,8 +85,7 @@ library OrderLib {
     /// ```
     /// keccak256("erc20")
     /// ```
-    bytes32 internal constant BALANCE_ERC20 =
-        hex"5a28e9363bb942b639270062aa6bb295f434bcdfc42c97267bf003f272060dc9";
+    bytes32 internal constant BALANCE_ERC20 = hex"5a28e9363bb942b639270062aa6bb295f434bcdfc42c97267bf003f272060dc9";
 
     /// @dev The TokenBalance marker value for using an "external" balance mode
     /// for computing the order struct hash.
@@ -98,8 +94,7 @@ library OrderLib {
     /// ```
     /// keccak256("external")
     /// ```
-    bytes32 internal constant BALANCE_EXTERNAL =
-        hex"abee3b73373acd583a130924aad6dc38cfdc44ba0555ba94ce2ff63980ea0632";
+    bytes32 internal constant BALANCE_EXTERNAL = hex"abee3b73373acd583a130924aad6dc38cfdc44ba0555ba94ce2ff63980ea0632";
 
     /// @dev The TokenBalance marker value for using an "internal" balance mode
     /// for computing the order struct hash.
@@ -108,8 +103,7 @@ library OrderLib {
     /// ```
     /// keccak256("internal")
     /// ```
-    bytes32 internal constant BALANCE_INTERNAL =
-        hex"4ac99ace14ee0a5ef932dc609df0943ab7ac16b7583634612f8dc35a4289a6ce";
+    bytes32 internal constant BALANCE_INTERNAL = hex"4ac99ace14ee0a5ef932dc609df0943ab7ac16b7583634612f8dc35a4289a6ce";
 
     /// @dev Marker address used to indicate that the receiver of the trade
     /// proceeds should the owner of the order.
@@ -126,10 +120,7 @@ library OrderLib {
     /// it is the same as the order owner.
     ///
     /// @return receiver The actual receiver of trade proceeds.
-    function actualReceiver(
-        Data memory order,
-        address owner
-    ) internal pure returns (address receiver) {
+    function actualReceiver(Data memory order, address owner) internal pure returns (address receiver) {
         if (order.receiver == RECEIVER_SAME_AS_OWNER) {
             receiver = owner;
         } else {
@@ -142,10 +133,7 @@ library OrderLib {
     /// @param order The order to compute the EIP-712 signing hash for.
     /// @param domainSeparator The EIP-712 domain separator to use.
     /// @return orderDigest The 32 byte EIP-712 struct hash.
-    function hash(
-        Data memory order,
-        bytes32 domainSeparator
-    ) internal pure returns (bytes32 orderDigest) {
+    function hash(Data memory order, bytes32 domainSeparator) internal pure returns (bytes32 orderDigest) {
         bytes32 structHash = keccak256(
             abi.encode(
                 TYPE_HASH,
@@ -177,23 +165,11 @@ library OrderLib {
         }
     }
 
-    function commissionInfoHash(
-        CommissionInfo memory info
-    ) internal pure returns (bytes32) {
-        return
-            keccak256(
-                abi.encode(
-                    COMMISSION_INFO_TYPE_HASH,
-                    info.feeBps,
-                    info.referAddress,
-                    info.flag
-                )
-            );
+    function commissionInfoHash(CommissionInfo memory info) internal pure returns (bytes32) {
+        return keccak256(abi.encode(COMMISSION_INFO_TYPE_HASH, info.feeBps, info.referAddress, info.flag));
     }
 
-    function commissionInfosHash(
-        CommissionInfo[] memory infos
-    ) internal pure returns (bytes32 result) {
+    function commissionInfosHash(CommissionInfo[] memory infos) internal pure returns (bytes32 result) {
         // EIP-712: array values are encoded as keccak256(concat(elementHash...))
         bytes32[] memory hashes = new bytes32[](infos.length);
         for (uint256 i = 0; i < infos.length; i++) {
@@ -213,12 +189,10 @@ library OrderLib {
     /// parameters.
     /// @param owner The address of the user who owns this order.
     /// @param validTo The epoch time at which the order will stop being valid.
-    function packOrderUidParams(
-        bytes memory orderUid,
-        bytes32 orderDigest,
-        address owner,
-        uint32 validTo
-    ) internal pure {
+    function packOrderUidParams(bytes memory orderUid, bytes32 orderDigest, address owner, uint32 validTo)
+        internal
+        pure
+    {
         require(orderUid.length == UID_LENGTH, "Order: uid buffer overflow");
 
         // NOTE: Write the order UID to the allocated memory buffer. The order
@@ -261,9 +235,7 @@ library OrderLib {
     /// parameters.
     /// @return owner The address of the user who owns this order.
     /// @return validTo The epoch time at which the order will stop being valid.
-    function extractOrderUidParams(
-        bytes calldata orderUid
-    )
+    function extractOrderUidParams(bytes calldata orderUid)
         internal
         pure
         returns (bytes32 orderDigest, address owner, uint32 validTo)

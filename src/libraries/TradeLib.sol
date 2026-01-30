@@ -39,11 +39,11 @@ library TradeLib {
     /// @param tokens The list of tokens included in the settlement. The token
     /// indices in the trade parameters map to tokens in this array.
     /// @param order The memory location to extract the order data to.
-    function extractOrder(
-        Data calldata trade,
-        IERC20[] calldata tokens,
-        OrderLib.Data memory order
-    ) internal pure returns (Signing.Scheme signingScheme) {
+    function extractOrder(Data calldata trade, IERC20[] calldata tokens, OrderLib.Data memory order)
+        internal
+        pure
+        returns (Signing.Scheme signingScheme)
+    {
         order.fromTokenAddress = tokens[trade.fromTokenIndex];
         order.toTokenAddress = tokens[trade.toTokenIndex];
         order.receiver = trade.receiver;
@@ -52,9 +52,7 @@ library TradeLib {
         order.validTo = trade.validTo;
         order.appData = trade.appData;
         order.commissionInfos = copyCommissionInfos(trade.commissionInfos);
-        (order.kind, order.partiallyFillable, signingScheme) = extractFlags(
-            trade.flags
-        );
+        (order.kind, order.partiallyFillable, signingScheme) = extractFlags(trade.flags);
     }
 
     /// @dev Decodes trade flags.
@@ -94,16 +92,10 @@ library TradeLib {
     ///                                                10: EIP-1271
     ///                                                11: pre_sign
     /// ```
-    function extractFlags(
-        uint256 flags
-    )
+    function extractFlags(uint256 flags)
         internal
         pure
-        returns (
-            bytes32 kind,
-            bool partiallyFillable,
-            Signing.Scheme signingScheme
-        )
+        returns (bytes32 kind, bool partiallyFillable, Signing.Scheme signingScheme)
     {
         // NOTE: Only exactIn orders are supported by the current design.
         require(flags & 0x01 == 0, "only exactIn supported");
@@ -116,9 +108,11 @@ library TradeLib {
         signingScheme = Signing.Scheme(flags >> 5);
     }
 
-    function copyCommissionInfos(
-        OrderLib.CommissionInfo[] calldata infos
-    ) private pure returns (OrderLib.CommissionInfo[] memory copied) {
+    function copyCommissionInfos(OrderLib.CommissionInfo[] calldata infos)
+        private
+        pure
+        returns (OrderLib.CommissionInfo[] memory copied)
+    {
         copied = new OrderLib.CommissionInfo[](infos.length);
         for (uint256 i = 0; i < infos.length; i++) {
             copied[i] = infos[i];
