@@ -48,7 +48,7 @@ const sdk = new TradingSdk(
 
 // Create and sign an order
 const signedOrder = await sdk.createOrder({
-  kind: OrderKind.SELL,
+  kind: OrderKind.EXACT_IN,
   fromTokenAddress: '0x...', // Token to sell
   toTokenAddress: '0x...', // Token to buy
   fromAmount: ethers.utils.parseEther('1').toBigInt(),
@@ -82,7 +82,7 @@ interface Order {
   toAmount: bigint; // Minimum amount to receive
   validTo: number; // Expiry timestamp (unix seconds)
   appData: string; // Application-specific data (bytes32)
-  kind: OrderKind; // SELL or BUY
+  kind: OrderKind; // EXACT_IN
   partiallyFillable: boolean; // Allow partial fills
   commissionInfos: CommissionInfo[]; // Fee configurations
 }

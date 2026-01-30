@@ -122,7 +122,7 @@ export class TradingSdk {
       toAmount: params.toAmount,
       validTo: params.validTo ?? getCurrentTimestamp() + DEFAULT_ORDER_VALIDITY,
       appData: params.appData ?? ZERO_BYTES32,
-      kind: params.kind ?? OrderKind.SELL,
+      kind: params.kind ?? OrderKind.EXACT_IN,
       partiallyFillable: params.partiallyFillable ?? false,
       commissionInfos: params.commissionInfos ?? [],
     };

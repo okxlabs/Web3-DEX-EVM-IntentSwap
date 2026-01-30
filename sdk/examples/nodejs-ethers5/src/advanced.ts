@@ -43,7 +43,7 @@ async function advancedExample() {
     toAmount: ethers.utils.parseUnits('100', 6).toBigInt(),
     validTo: Math.floor(Date.now() / 1000) + 3600,
     appData: '0x' + '0'.repeat(64),
-    kind: OrderKind.SELL,
+    kind: OrderKind.EXACT_IN,
     partiallyFillable: false,
     commissionInfos: [],
   };
@@ -105,7 +105,7 @@ async function advancedExample() {
     toAmount: order.toAmount.toString(),
     validTo: order.validTo,
     appData: order.appData,
-    flags: 0, // SELL + fill-or-kill + EIP712
+    flags: 0, // EXACT_IN + fill-or-kill + EIP712
     executedAmount: 0,
     commissionInfos: [],
     signature: '0x' + '0'.repeat(130), // Placeholder
@@ -119,7 +119,7 @@ async function advancedExample() {
   console.log('   Trade prepared for solver submission');
   console.log(`   - fromTokenIndex: ${tradeData.fromTokenIndex}`);
   console.log(`   - toTokenIndex: ${tradeData.toTokenIndex}`);
-  console.log(`   - flags: ${tradeData.flags} (SELL, fill-or-kill, EIP712)`);
+  console.log(`   - flags: ${tradeData.flags} (EXACT_IN, fill-or-kill, EIP712)`);
 
   console.log('\n✅ Advanced example completed!');
 }
@@ -142,7 +142,7 @@ async function preSignWorkflow() {
 
   // 1. Create an order
   const order = await sdk.buildOrder({
-    kind: OrderKind.SELL,
+    kind: OrderKind.EXACT_IN,
     fromTokenAddress: '0xfff9976782d46cc05630d1f6ebab18b2324d6b14',
     toTokenAddress: '0x0625afb445c3b6b7b929342a04a22599fd5dbb59',
     fromAmount: BigInt('100000000000000000'), // 0.1 ETH

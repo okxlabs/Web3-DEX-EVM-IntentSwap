@@ -59,7 +59,7 @@ async function main() {
   // 4. Build an order
   console.log('\n4. Building an order...');
   const order = await sdk.buildOrder({
-    kind: OrderKind.SELL,
+    kind: OrderKind.EXACT_IN,
     fromTokenAddress: WETH_ADDRESS,
     toTokenAddress: USDC_ADDRESS,
     fromAmount: ethers.utils.parseEther('0.1').toBigInt(), // 0.1 WETH
@@ -106,7 +106,7 @@ async function main() {
   // 7. Show how to use with commission fees
   console.log('\n7. Example with commission fees...');
   const orderWithFees = await sdk.buildOrder({
-    kind: OrderKind.SELL,
+    kind: OrderKind.EXACT_IN,
     fromTokenAddress: WETH_ADDRESS,
     toTokenAddress: USDC_ADDRESS,
     fromAmount: ethers.utils.parseEther('1').toBigInt(),

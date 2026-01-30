@@ -4,19 +4,18 @@
  */
 
 /**
- * Order kind - sell or buy
+ * Order kind - exactIn only
  */
 export enum OrderKind {
-  SELL = 'sell',
-  BUY = 'buy',
+  EXACT_IN = 'exactIn',
 }
 
 /**
  * Order kind as bytes32 hash (matching Solidity constants)
+ * keccak256("exactIn")
  */
 export const ORDER_KIND_HASH = {
-  [OrderKind.SELL]: '0xf3b277728b3fee749481eb3e0b3b48980dbbab78658fc419025cb16eee346775',
-  [OrderKind.BUY]: '0x6ed88e868af0a1983e3886d5f3e95a2fafbd6c3450bc229e27342283dc429ccc',
+  [OrderKind.EXACT_IN]: '0x39124995febcd74fadbdf9bbad44826dab79bc9478b4965fd0d2381c0d649b2c',
 } as const;
 
 /**

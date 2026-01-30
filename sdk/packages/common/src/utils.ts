@@ -129,21 +129,18 @@ export function isValidBytes32(value: string): boolean {
 /**
  * Encodes trade flags from order properties
  * Flags structure:
- * - bit 0: order kind (0 = sell, 1 = buy)
+ * - bit 0: reserved (always 0 for exactIn)
  * - bit 1: partially fillable (0 = fill-or-kill, 1 = partial)
  * - bits 5-6: signing scheme
  */
 export function encodeTradeFlags(
-  kind: OrderKind,
+  _kind: OrderKind,
   partiallyFillable: boolean,
   signingScheme: number
 ): bigint {
   let flags = 0n;
 
-  // Bit 0: order kind (only sell supported currently)
-  if (kind === OrderKind.BUY) {
-    flags |= 1n;
-  }
+  // Bit 0: reserved (exactIn = 0)
 
   // Bit 1: partially fillable
   if (partiallyFillable) {
@@ -164,8 +161,8 @@ export function decodeTradeFlags(flags: bigint): {
   partiallyFillable: boolean;
   signingScheme: number;
 } {
-  const kindBit = flags & 1n;
-  const kind = kindBit === 0n ? OrderKind.SELL : OrderKind.BUY;
+  // Kind is always EXACT_IN
+  const kind = OrderKind.EXACT_IN;
 
   const partiallyFillable = (flags & 2n) !== 0n;
 
