@@ -13,8 +13,7 @@ docs/
 # Dotenv file
 .env
 
-# Local deployment artifacts
-deployments/
+
 
 # Reference repo (not part of this project)
 cow-sdk/
