@@ -32,7 +32,7 @@ export const EIP712_ORDER_TYPES = {
     { name: 'referAddress', type: 'address' },
     { name: 'flag', type: 'uint256' },
   ],
-} as const;
+};
 
 /**
  * EIP-712 domain for a specific chain
@@ -63,25 +63,6 @@ export function getEIP712Domain(
     chainId,
     verifyingContract,
   };
-}
-
-/**
- * Compute domain separator hash
- * Note: This is a placeholder - actual computation uses keccak256
- */
-export function computeDomainSeparator(domain: EIP712Domain): string {
-  // Domain separator is computed as:
-  // keccak256(
-  //   abi.encode(
-  //     keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
-  //     keccak256(bytes(domain.name)),
-  //     keccak256(bytes(domain.version)),
-  //     domain.chainId,
-  //     domain.verifyingContract
-  //   )
-  // )
-  // This will be implemented in the order-signing package with proper crypto
-  throw new Error('Use OrderSigningUtils.computeDomainSeparator instead');
 }
 
 /**

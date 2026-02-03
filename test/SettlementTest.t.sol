@@ -107,7 +107,7 @@ contract SettlementTest is Test {
             0, // fromTokenIndex
             1, // toTokenIndex
             100 ether, // sellAmount
-            100 ether  // buyAmount
+            100 ether // buyAmount
         );
 
         InteractionLib.Data[][3] memory interactions;
@@ -115,11 +115,8 @@ contract SettlementTest is Test {
         interactions[1] = new InteractionLib.Data[](0);
         interactions[2] = new InteractionLib.Data[](0);
 
-        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
-            feeBps: 0,
-            trimReceiver: address(0),
-            flag: 0
-        });
+        SettlementTypes.SurplusFeeInfo memory surplusInfo =
+            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
 
         uint256 trader1BalanceBefore = tokenA.balanceOf(trader1);
         // Act
@@ -153,11 +150,8 @@ contract SettlementTest is Test {
         interactions[1] = new InteractionLib.Data[](0);
         interactions[2] = new InteractionLib.Data[](0);
 
-        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
-            feeBps: 0,
-            trimReceiver: address(0),
-            flag: 0
-        });
+        SettlementTypes.SurplusFeeInfo memory surplusInfo =
+            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
 
         // Act
         vm.prank(solver);
@@ -190,11 +184,8 @@ contract SettlementTest is Test {
         interactions[1] = new InteractionLib.Data[](0);
         interactions[2] = new InteractionLib.Data[](0);
 
-        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
-            feeBps: 0,
-            trimReceiver: address(0),
-            flag: 0
-        });
+        SettlementTypes.SurplusFeeInfo memory surplusInfo =
+            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
 
         // Act & Assert
         vm.prank(address(0xBEEF));
@@ -224,7 +215,8 @@ contract SettlementTest is Test {
         trades[0] = _createTradeWithFromTokenCommission(
             trader1,
             trader1PrivateKey,
-            0, 1,
+            0,
+            1,
             100 ether,
             99 ether, // buyAmount accounts for 1% fee
             referral1,
@@ -237,11 +229,8 @@ contract SettlementTest is Test {
         interactions[1] = new InteractionLib.Data[](0);
         interactions[2] = new InteractionLib.Data[](0);
 
-        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
-            feeBps: 0,
-            trimReceiver: address(0),
-            flag: 0
-        });
+        SettlementTypes.SurplusFeeInfo memory surplusInfo =
+            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
 
         uint256 referralBalanceBefore = tokenA.balanceOf(referral1);
 
@@ -250,11 +239,7 @@ contract SettlementTest is Test {
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
 
         // Assert: referral receives 1% of 100 ether = 1 ether in tokenA
-        assertEq(
-            tokenA.balanceOf(referral1) - referralBalanceBefore,
-            1 ether,
-            "referral should receive 1% commission"
-        );
+        assertEq(tokenA.balanceOf(referral1) - referralBalanceBefore, 1 ether, "referral should receive 1% commission");
     }
 
     // ============================================================================
@@ -278,7 +263,8 @@ contract SettlementTest is Test {
         trades[0] = _createTradeWithFromTokenCommission(
             trader1,
             trader1PrivateKey,
-            0, 1,
+            0,
+            1,
             100 ether,
             99 ether,
             referral1,
@@ -291,11 +277,8 @@ contract SettlementTest is Test {
         interactions[1] = new InteractionLib.Data[](0);
         interactions[2] = new InteractionLib.Data[](0);
 
-        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
-            feeBps: 0,
-            trimReceiver: address(0),
-            flag: 0
-        });
+        SettlementTypes.SurplusFeeInfo memory surplusInfo =
+            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
 
         uint256 referralBalanceBefore = tokenA.balanceOf(referral1);
 
@@ -305,9 +288,7 @@ contract SettlementTest is Test {
 
         // Assert
         assertEq(
-            tokenA.balanceOf(referral1) - referralBalanceBefore,
-            1 ether,
-            "referral should receive 1% ToB commission"
+            tokenA.balanceOf(referral1) - referralBalanceBefore, 1 ether, "referral should receive 1% ToB commission"
         );
     }
 
@@ -330,13 +311,7 @@ contract SettlementTest is Test {
 
         TradeLib.Data[] memory trades = new TradeLib.Data[](1);
         trades[0] = _createTradeWithToTokenCommission(
-            trader1,
-            trader1PrivateKey,
-            0, 1,
-            100 ether,
-            100 ether,
-            referral1,
-            commissionBps
+            trader1, trader1PrivateKey, 0, 1, 100 ether, 100 ether, referral1, commissionBps
         );
 
         InteractionLib.Data[][3] memory interactions;
@@ -344,11 +319,8 @@ contract SettlementTest is Test {
         interactions[1] = new InteractionLib.Data[](0);
         interactions[2] = new InteractionLib.Data[](0);
 
-        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
-            feeBps: 0,
-            trimReceiver: address(0),
-            flag: 0
-        });
+        SettlementTypes.SurplusFeeInfo memory surplusInfo =
+            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
 
         uint256 referralBalanceBefore = tokenB.balanceOf(referral1);
 
@@ -385,7 +357,8 @@ contract SettlementTest is Test {
         trades[0] = _createTradeWithSolverFee(
             trader1,
             trader1PrivateKey,
-            0, 1,
+            0,
+            1,
             100 ether,
             99 ether,
             solverFeeRecipient,
@@ -398,11 +371,8 @@ contract SettlementTest is Test {
         interactions[1] = new InteractionLib.Data[](0);
         interactions[2] = new InteractionLib.Data[](0);
 
-        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
-            feeBps: 0,
-            trimReceiver: address(0),
-            flag: 0
-        });
+        SettlementTypes.SurplusFeeInfo memory surplusInfo =
+            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
 
         uint256 solverBalanceBefore = tokenA.balanceOf(solverFeeRecipient);
 
@@ -411,11 +381,7 @@ contract SettlementTest is Test {
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
 
         // Assert
-        assertEq(
-            tokenA.balanceOf(solverFeeRecipient) - solverBalanceBefore,
-            1 ether,
-            "solver should receive 1% fee"
-        );
+        assertEq(tokenA.balanceOf(solverFeeRecipient) - solverBalanceBefore, 1 ether, "solver should receive 1% fee");
     }
 
     // ============================================================================
@@ -481,11 +447,8 @@ contract SettlementTest is Test {
         interactions[1] = new InteractionLib.Data[](0);
         interactions[2] = new InteractionLib.Data[](0);
 
-        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
-            feeBps: 0,
-            trimReceiver: address(0),
-            flag: 0
-        });
+        SettlementTypes.SurplusFeeInfo memory surplusInfo =
+            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
 
         // Act & Assert
         vm.prank(solver);
@@ -514,11 +477,8 @@ contract SettlementTest is Test {
         interactions[1] = new InteractionLib.Data[](0);
         interactions[2] = new InteractionLib.Data[](0);
 
-        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
-            feeBps: 0,
-            trimReceiver: address(0),
-            flag: 0
-        });
+        SettlementTypes.SurplusFeeInfo memory surplusInfo =
+            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
 
         // Act & Assert
         vm.prank(solver);
@@ -577,11 +537,8 @@ contract SettlementTest is Test {
         interactions[1] = new InteractionLib.Data[](0);
         interactions[2] = new InteractionLib.Data[](0);
 
-        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
-            feeBps: 0,
-            trimReceiver: address(0),
-            flag: 0
-        });
+        SettlementTypes.SurplusFeeInfo memory surplusInfo =
+            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
 
         // Act
         vm.prank(solver);
@@ -612,11 +569,7 @@ contract SettlementTest is Test {
         trade.flags = 0; // Sell order, fill-or-kill, EIP-712
         trade.executedAmount = sellAmount;
         trade.commissionInfos = new OrderLib.CommissionInfo[](0);
-        trade.solverFeeInfo = TradeLib.SolverFeeInfo({
-            feeBps: 0,
-            solverAddr: address(0),
-            flag: 0
-        });
+        trade.solverFeeInfo = TradeLib.SolverFeeInfo({feeBps: 0, solverAddr: address(0), flag: 0});
         trade.signature = _signOrder(trade, privateKey);
     }
 
@@ -642,17 +595,9 @@ contract SettlementTest is Test {
         trade.executedAmount = sellAmount;
 
         trade.commissionInfos = new OrderLib.CommissionInfo[](1);
-        trade.commissionInfos[0] = OrderLib.CommissionInfo({
-            feeBps: feeBps,
-            referAddress: referral,
-            flag: flag
-        });
+        trade.commissionInfos[0] = OrderLib.CommissionInfo({feeBps: feeBps, referAddress: referral, flag: flag});
 
-        trade.solverFeeInfo = TradeLib.SolverFeeInfo({
-            feeBps: 0,
-            solverAddr: address(0),
-            flag: 0
-        });
+        trade.solverFeeInfo = TradeLib.SolverFeeInfo({feeBps: 0, solverAddr: address(0), flag: 0});
         trade.signature = _signOrder(trade, privateKey);
     }
 
@@ -677,17 +622,10 @@ contract SettlementTest is Test {
         trade.executedAmount = sellAmount;
 
         trade.commissionInfos = new OrderLib.CommissionInfo[](1);
-        trade.commissionInfos[0] = OrderLib.CommissionInfo({
-            feeBps: feeBps,
-            referAddress: referral,
-            flag: TO_TOKEN_COMMISSION
-        });
+        trade.commissionInfos[0] =
+            OrderLib.CommissionInfo({feeBps: feeBps, referAddress: referral, flag: TO_TOKEN_COMMISSION});
 
-        trade.solverFeeInfo = TradeLib.SolverFeeInfo({
-            feeBps: 0,
-            solverAddr: address(0),
-            flag: 0
-        });
+        trade.solverFeeInfo = TradeLib.SolverFeeInfo({feeBps: 0, solverAddr: address(0), flag: 0});
         trade.signature = _signOrder(trade, privateKey);
     }
 
@@ -713,11 +651,7 @@ contract SettlementTest is Test {
         trade.executedAmount = sellAmount;
         trade.commissionInfos = new OrderLib.CommissionInfo[](0);
 
-        trade.solverFeeInfo = TradeLib.SolverFeeInfo({
-            feeBps: feeBps,
-            solverAddr: solverAddr,
-            flag: flag
-        });
+        trade.solverFeeInfo = TradeLib.SolverFeeInfo({feeBps: feeBps, solverAddr: solverAddr, flag: flag});
         trade.signature = _signOrder(trade, privateKey);
     }
 
@@ -739,18 +673,11 @@ contract SettlementTest is Test {
         trade.flags = 0;
         trade.executedAmount = sellAmount;
         trade.commissionInfos = new OrderLib.CommissionInfo[](0);
-        trade.solverFeeInfo = TradeLib.SolverFeeInfo({
-            feeBps: 0,
-            solverAddr: address(0),
-            flag: 0
-        });
+        trade.solverFeeInfo = TradeLib.SolverFeeInfo({feeBps: 0, solverAddr: address(0), flag: 0});
         trade.signature = _signOrder(trade, privateKey);
     }
 
-    function _signOrder(
-        TradeLib.Data memory trade,
-        uint256 privateKey
-    ) internal view returns (bytes memory) {
+    function _signOrder(TradeLib.Data memory trade, uint256 privateKey) internal view returns (bytes memory) {
         // Build order struct
         OrderLib.Data memory order;
         order.fromTokenAddress = IERC20(address(tokenA));
@@ -760,7 +687,7 @@ contract SettlementTest is Test {
         order.toAmount = trade.toAmount;
         order.validTo = trade.validTo;
         order.appData = trade.appData;
-        order.kind = OrderLib.KIND_SELL;
+        order.kind = OrderLib.KIND_EXACTIN;
         order.partiallyFillable = (trade.flags & 0x02) != 0;
         order.commissionInfos = trade.commissionInfos;
 

@@ -7,7 +7,6 @@ import {IERC20 as OZ_IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.so
 
 /// @title Transfer Library
 library TransferLib {
-
     /// @dev Transfer data.
     struct Data {
         address account;
@@ -16,8 +15,7 @@ library TransferLib {
     }
 
     /// @dev Ether marker address used to indicate an Ether transfer.
-    address internal constant BUY_ETH_ADDRESS =
-        0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE;
+    address internal constant BUY_ETH_ADDRESS = 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE;
 
     /// @dev Safely transfers tokens or native ETH.
     /// @param token The token to transfer (BUY_ETH_ADDRESS for native ETH).
@@ -26,7 +24,7 @@ library TransferLib {
     function safeTransfer(IERC20 token, address to, uint256 amount) internal {
         if (amount == 0) return;
         if (address(token) == BUY_ETH_ADDRESS) {
-            (bool success, ) = to.call{value: amount}("");
+            (bool success,) = to.call{value: amount}("");
             require(success, "ETH transfer failed");
         } else {
             SafeERC20.safeTransfer(OZ_IERC20(address(token)), to, amount);

@@ -14,18 +14,15 @@ interface ViewStorageAccessible {
      * @dev Same as `simulateDelegatecall` on StorageAccessible. Marked as view so that it can be called from external contracts
      * that want to run simulations from within view functions. Will revert if the invoked simulation attempts to change state.
      */
-    function simulateDelegatecall(
-        address targetContract,
-        bytes memory calldataPayload
-    ) external view returns (bytes memory);
+    function simulateDelegatecall(address targetContract, bytes memory calldataPayload)
+        external
+        view
+        returns (bytes memory);
 
     /**
      * @dev Same as `getStorageAt` on StorageAccessible. This method allows reading aribtrary ranges of storage.
      */
-    function getStorageAt(
-        uint256 offset,
-        uint256 length
-    ) external view returns (bytes memory);
+    function getStorageAt(uint256 offset, uint256 length) external view returns (bytes memory);
 }
 
 /// @title StorageAccessible - generic base contract that allows callers to access all internal storage.
@@ -36,10 +33,7 @@ contract StorageAccessible {
      * @param length - the number of words (32 bytes) of data to read
      * @return the bytes that were read.
      */
-    function getStorageAt(
-        uint256 offset,
-        uint256 length
-    ) external view returns (bytes memory) {
+    function getStorageAt(uint256 offset, uint256 length) external view returns (bytes memory) {
         bytes memory result = new bytes(length * 32);
         for (uint256 index = 0; index < length; index++) {
             // solhint-disable-next-line no-inline-assembly
@@ -57,15 +51,12 @@ contract StorageAccessible {
      * @param targetContract Address of the contract containing the code to execute.
      * @param calldataPayload Calldata that should be sent to the target contract (encoded method name and arguments).
      */
-    function simulateDelegatecall(
-        address targetContract,
-        bytes memory calldataPayload
-    ) public returns (bytes memory response) {
-        bytes memory innerCall = abi.encodeWithSelector(
-            this.simulateDelegatecallInternal.selector,
-            targetContract,
-            calldataPayload
-        );
+    function simulateDelegatecall(address targetContract, bytes memory calldataPayload)
+        public
+        returns (bytes memory response)
+    {
+        bytes memory innerCall =
+            abi.encodeWithSelector(this.simulateDelegatecallInternal.selector, targetContract, calldataPayload);
         // solhint-disable-next-line avoid-low-level-calls
         (, response) = address(this).call(innerCall);
         bool innerSuccess = response[response.length - 1] == 0x01;
@@ -84,10 +75,10 @@ contract StorageAccessible {
      * @param targetContract Address of the contract containing the code to execute.
      * @param calldataPayload Calldata that should be sent to the target contract (encoded method name and arguments).
      */
-    function simulateDelegatecallInternal(
-        address targetContract,
-        bytes memory calldataPayload
-    ) external returns (bytes memory response) {
+    function simulateDelegatecallInternal(address targetContract, bytes memory calldataPayload)
+        external
+        returns (bytes memory response)
+    {
         bool success;
         // solhint-disable-next-line avoid-low-level-calls
         (success, response) = targetContract.delegatecall(calldataPayload);

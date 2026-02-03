@@ -104,7 +104,7 @@ async function main() {
   const buyAmount = ethers.utils.parseEther('100').toBigInt();
 
   const order = await sdk.buildOrder({
-    kind: OrderKind.SELL,
+    kind: OrderKind.EXACT_IN,
     fromTokenAddress: deployments.tokenA,
     toTokenAddress: deployments.tokenB,
     fromAmount: sellAmount,
@@ -171,7 +171,7 @@ async function main() {
       toAmount: ethers.utils.parseEther('100'),
       validTo: order.validTo,
       appData: order.appData,
-      flags: 0, // SELL + fill-or-kill + EIP712
+      flags: 0, // EXACT_IN + fill-or-kill + EIP712
       executedAmount: ethers.utils.parseEther('100'),
       commissionInfos: [],
       signature: signedOrder.signature,

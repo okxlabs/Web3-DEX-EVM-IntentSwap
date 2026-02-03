@@ -39,11 +39,11 @@ library TradeLib {
     /// @param tokens The list of tokens included in the settlement. The token
     /// indices in the trade parameters map to tokens in this array.
     /// @param order The memory location to extract the order data to.
-    function extractOrder(
-        Data calldata trade,
-        IERC20[] calldata tokens,
-        OrderLib.Data memory order
-    ) internal pure returns (Signing.Scheme signingScheme) {
+    function extractOrder(Data calldata trade, IERC20[] calldata tokens, OrderLib.Data memory order)
+        internal
+        pure
+        returns (Signing.Scheme signingScheme)
+    {
         order.fromTokenAddress = tokens[trade.fromTokenIndex];
         order.toTokenAddress = tokens[trade.toTokenIndex];
         order.receiver = trade.receiver;
@@ -52,9 +52,7 @@ library TradeLib {
         order.validTo = trade.validTo;
         order.appData = trade.appData;
         order.commissionInfos = copyCommissionInfos(trade.commissionInfos);
-        (order.kind, order.partiallyFillable, signingScheme) = extractFlags(
-            trade.flags
-        );
+        (order.kind, order.partiallyFillable, signingScheme) = extractFlags(trade.flags);
     }
 
     /// @dev Decodes trade flags.
@@ -94,20 +92,14 @@ library TradeLib {
     ///                                                10: EIP-1271
     ///                                                11: pre_sign
     /// ```
-    function extractFlags(
-        uint256 flags
-    )
+    function extractFlags(uint256 flags)
         internal
         pure
-        returns (
-            bytes32 kind,
-            bool partiallyFillable,
-            Signing.Scheme signingScheme
-        )
+        returns (bytes32 kind, bool partiallyFillable, Signing.Scheme signingScheme)
     {
-        // NOTE: Only sell orders are supported by the current design.
-        require(flags & 0x01 == 0, "only sell supported");
-        kind = OrderLib.KIND_SELL;
+        // NOTE: Only exactIn orders are supported by the current design.
+        require(flags & 0x01 == 0, "only exactIn supported");
+        kind = OrderLib.KIND_EXACTIN;
         partiallyFillable = flags & 0x02 != 0;
 
         // NOTE: Take advantage of the fact that Solidity will revert if the
@@ -116,12 +108,42 @@ library TradeLib {
         signingScheme = Signing.Scheme(flags >> 5);
     }
 
-    function copyCommissionInfos(
-        OrderLib.CommissionInfo[] calldata infos
-    ) private pure returns (OrderLib.CommissionInfo[] memory copied) {
-        copied = new OrderLib.CommissionInfo[](infos.length);
-        for (uint256 i = 0; i < infos.length; i++) {
-            copied[i] = infos[i];
+    function copyCommissionInfos(OrderLib.CommissionInfo[] calldata infos)
+        private
+        pure
+        returns (OrderLib.CommissionInfo[] memory copied)
+    {
+        assembly {
+            let length := infos.length
+
+            // Get free memory pointer
+            copied := mload(0x40)
+
+            // Memory layout for struct[] memory:
+            // [0..32): array length
+            // [32..32+length*32): pointer array (each points to a struct)
+            // [32+length*32..end): struct data (each struct = 96 bytes)
+            // Total size = 32 + length * 32 + length * 96 = 32 + length * 128
+            mstore(0x40, add(copied, add(32, mul(length, 128))))
+
+            // Store length
+            mstore(copied, length)
+
+            // Calculate positions
+            let ptrArrayStart := add(copied, 32)
+            let dataStart := add(ptrArrayStart, mul(length, 32))
+
+            // Copy each struct
+            for { let i := 0 } lt(i, length) { i := add(i, 1) } {
+                // Position of struct data in memory
+                let structPtr := add(dataStart, mul(i, 96))
+
+                // Store pointer in pointer array
+                mstore(add(ptrArrayStart, mul(i, 32)), structPtr)
+
+                // Copy 96 bytes from calldata to memory
+                calldatacopy(structPtr, add(infos.offset, mul(i, 96)), 96)
+            }
         }
     }
 }

@@ -8,12 +8,7 @@ import "../../src/interfaces/IERC20.sol";
 contract MockTokenApproveProxy {
     /// @dev Claims tokens from `who` to `dest`. In production, this checks approvals.
     /// For testing, we assume all tokens are approved.
-    function claimTokens(
-        address token,
-        address who,
-        address dest,
-        uint256 amount
-    ) external {
+    function claimTokens(address token, address who, address dest, uint256 amount) external {
         IERC20(token).transferFrom(who, dest, amount);
     }
 }

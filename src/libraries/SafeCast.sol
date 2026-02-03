@@ -46,10 +46,7 @@ library SafeCast {
      * - input must be less than or equal to maxInt256.
      */
     function toInt256(uint256 value) internal pure returns (int256) {
-        require(
-            value <= uint256(type(int256).max),
-            "SafeCast: int256 overflow"
-        );
+        require(value <= uint256(type(int256).max), "SafeCast: int256 overflow");
         return int256(value);
     }
 }

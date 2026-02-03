@@ -2,11 +2,11 @@
  * Tests for OrderSigningUtils
  */
 
+import type { Adapter, Order } from '@intentswap/sdk-common';
+import { ORDER_UID_LENGTH, OrderKind, SigningScheme } from '@intentswap/sdk-common';
+import { EIP712_DOMAIN_NAME, EIP712_DOMAIN_VERSION, SupportedChainId } from '@intentswap/sdk-config';
 import { OrderSigningUtils } from '../OrderSigningUtils';
 import { ORDER_TYPES } from '../eip712';
-import type { Order, Adapter } from '@intentswap/sdk-common';
-import { OrderKind, SigningScheme, ORDER_UID_LENGTH } from '@intentswap/sdk-common';
-import { SupportedChainId, EIP712_DOMAIN_NAME, EIP712_DOMAIN_VERSION } from '@intentswap/sdk-config';
 
 // Mock adapter
 const mockAdapter: Adapter = {
@@ -30,7 +30,7 @@ describe('OrderSigningUtils', () => {
     toAmount: 100000000n, // 100 USDC
     validTo: Math.floor(Date.now() / 1000) + 3600,
     appData: '0x' + '0'.repeat(64),
-    kind: OrderKind.SELL,
+    kind: OrderKind.EXACT_IN,
     partiallyFillable: false,
     commissionInfos: [],
   };
@@ -80,8 +80,8 @@ describe('OrderSigningUtils', () => {
     it('should convert kind to bytes32 hash', () => {
       const message = OrderSigningUtils.orderToMessage(testOrder);
 
-      // KIND_SELL hash
-      expect(message.kind).toBe('0xf3b277728b3fee749481eb3e0b3b48980dbbab78658fc419025cb16eee346775');
+      // KIND_EXACTIN hash
+      expect(message.kind).toBe('0x39124995febcd74fadbdf9bbad44826dab79bc9478b4965fd0d2381c0d649b2c');
     });
   });
 

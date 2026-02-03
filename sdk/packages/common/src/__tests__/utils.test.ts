@@ -122,26 +122,26 @@ describe('isValidBytes32', () => {
 });
 
 describe('encodeTradeFlags / decodeTradeFlags', () => {
-  it('should encode and decode SELL fill-or-kill EIP712', () => {
-    const flags = encodeTradeFlags(OrderKind.SELL, false, SigningScheme.EIP712);
+  it('should encode and decode EXACT_IN fill-or-kill EIP712', () => {
+    const flags = encodeTradeFlags(OrderKind.EXACT_IN, false, SigningScheme.EIP712);
     const decoded = decodeTradeFlags(flags);
 
-    expect(decoded.kind).toBe(OrderKind.SELL);
+    expect(decoded.kind).toBe(OrderKind.EXACT_IN);
     expect(decoded.partiallyFillable).toBe(false);
     expect(decoded.signingScheme).toBe(SigningScheme.EIP712);
   });
 
-  it('should encode and decode SELL partial EthSign', () => {
-    const flags = encodeTradeFlags(OrderKind.SELL, true, SigningScheme.ETH_SIGN);
+  it('should encode and decode EXACT_IN partial EthSign', () => {
+    const flags = encodeTradeFlags(OrderKind.EXACT_IN, true, SigningScheme.ETH_SIGN);
     const decoded = decodeTradeFlags(flags);
 
-    expect(decoded.kind).toBe(OrderKind.SELL);
+    expect(decoded.kind).toBe(OrderKind.EXACT_IN);
     expect(decoded.partiallyFillable).toBe(true);
     expect(decoded.signingScheme).toBe(SigningScheme.ETH_SIGN);
   });
 
   it('should encode and decode PreSign scheme', () => {
-    const flags = encodeTradeFlags(OrderKind.SELL, false, SigningScheme.PRE_SIGN);
+    const flags = encodeTradeFlags(OrderKind.EXACT_IN, false, SigningScheme.PRE_SIGN);
     const decoded = decodeTradeFlags(flags);
 
     expect(decoded.signingScheme).toBe(SigningScheme.PRE_SIGN);
@@ -178,7 +178,7 @@ describe('validateOrder', () => {
     toAmount: 500n,
     validTo: getCurrentTimestamp() + 3600,
     appData: ZERO_BYTES32,
-    kind: OrderKind.SELL,
+    kind: OrderKind.EXACT_IN,
     partiallyFillable: false,
     commissionInfos: [],
   };

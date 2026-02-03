@@ -18,11 +18,11 @@ library FeeLib {
 
     /// @dev Result of fromToken fee computation.
     struct FromFeeResult {
-        uint256 totalFee;       // Total fromToken fees (commission + solver)
-        uint256 tocFee;         // ToC fees (user direct pay, deducted from pull)
-        bool isToB;             // Fee fund-flow mode
-        bool solverIsFrom;      // Solver fee is fromToken
-        bool solverIsTo;        // Solver fee is toToken
+        uint256 totalFee; // Total fromToken fees (commission + solver)
+        uint256 tocFee; // ToC fees (user direct pay, deducted from pull)
+        bool isToB; // Fee fund-flow mode
+        bool solverIsFrom; // Solver fee is fromToken
+        bool solverIsTo; // Solver fee is toToken
     }
 
     /// @notice Validates commission config and computes fromToken fees in one pass.
@@ -75,11 +75,9 @@ library FeeLib {
         result.isToB = seenToB;
 
         // Validate and compute solver fee
-        result.solverIsFrom = solverFeeInfo.feeBps > 0 
-            && (solverFeeInfo.flag & FROM_TOKEN_COMMISSION) != 0 
+        result.solverIsFrom = solverFeeInfo.feeBps > 0 && (solverFeeInfo.flag & FROM_TOKEN_COMMISSION) != 0
             && (solverFeeInfo.flag & TO_TOKEN_COMMISSION) == 0;
-        result.solverIsTo = solverFeeInfo.feeBps > 0 
-            && (solverFeeInfo.flag & TO_TOKEN_COMMISSION) != 0 
+        result.solverIsTo = solverFeeInfo.feeBps > 0 && (solverFeeInfo.flag & TO_TOKEN_COMMISSION) != 0
             && (solverFeeInfo.flag & FROM_TOKEN_COMMISSION) == 0;
 
         if (solverFeeInfo.feeBps > 0) {
@@ -119,15 +117,11 @@ library FeeLib {
         require(totalFee <= toGross, "fees exceed to");
     }
 
-
     /// @notice Calculates fee amount from base amount and bps.
     /// @param baseAmount The base amount to calculate fee from.
     /// @param feeBps Fee rate in 1e9 precision.
     /// @return feeAmount Computed fee amount.
-    function calculateFee(
-        uint256 baseAmount,
-        uint256 feeBps
-    ) internal pure returns (uint256 feeAmount) {
+    function calculateFee(uint256 baseAmount, uint256 feeBps) internal pure returns (uint256 feeAmount) {
         if (feeBps == 0) return 0;
         feeAmount = (baseAmount * feeBps) / COMMISSION_DENOM;
     }
