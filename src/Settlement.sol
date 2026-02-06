@@ -150,8 +150,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         // NOTE: Skip fromTokens that are also toTokens (already distributed as surplus).
         _refundFromTokenResiduals(result.tradeInfos, toTokens);
 
-        // Phase 9: Post-settlement interactions (cleanup-only)
-        _executeInteractions(interactions[2]);
+        // Phase 9: Post-settlement interactions (self-calls only, e.g. storage cleanup)
+        _executePostInteractions(interactions[2]);
 
         // Phase 10: Emit trade events
         _emitTradeEvents(result.tradeInfos, result.outTransfers, bonuses);
@@ -528,6 +528,16 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         for (uint256 i = 0; i < interactions.length; ++i) {
             InteractionLib.Data calldata ix = interactions[i];
             require(ix.target != tokenApproveProxy, "forbidden interaction");
+            InteractionLib.execute(ix);
+            emit Interaction(ix.target, ix.value, InteractionLib.selector(ix));
+        }
+    }
+
+    /// @dev Post-settlement interactions are restricted to self-calls only (e.g. storage cleanup).
+    function _executePostInteractions(InteractionLib.Data[] calldata interactions) private {
+        for (uint256 i = 0; i < interactions.length; ++i) {
+            InteractionLib.Data calldata ix = interactions[i];
+            require(ix.target == address(this), "post-interaction must target self");
             InteractionLib.execute(ix);
             emit Interaction(ix.target, ix.value, InteractionLib.selector(ix));
         }
