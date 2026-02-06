@@ -31,11 +31,11 @@ export const TYPE_HASHES = {
 
   // keccak256(
   //   "Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromAmount,uint256 toAmount,uint32 validTo,bytes32 appData,bytes32 kind,bool partiallyFillable,CommissionInfo[] commissionInfos)" +
-  //   "CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)"
+  //   "CommissionInfo(uint256 feePercent,address referAddress,uint256 flag)"
   // )
   ORDER: ORDER_TYPE_HASH,
 
-  // keccak256("CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)")
+  // keccak256("CommissionInfo(uint256 feePercent,address referAddress,uint256 flag)")
   COMMISSION_INFO: COMMISSION_INFO_TYPE_HASH,
 } as const;
 
@@ -72,7 +72,7 @@ export function hashCommissionInfo(
 ): string {
   const encoded = abiEncodeFn(
     ['bytes32', 'uint256', 'address', 'uint256'],
-    [typeHash, info.feeBps.toString(), info.referAddress, info.flag.toString()]
+    [typeHash, info.feePercent.toString(), info.referAddress, info.flag.toString()]
   );
 
   return keccak256Fn(encoded);

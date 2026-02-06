@@ -106,7 +106,7 @@ export function orderToSigningFormat(order: Order): OrderForSigning {
  */
 export function commissionInfoToSigningFormat(info: CommissionInfo): CommissionInfoForSigning {
   return {
-    feeBps: info.feeBps.toString(),
+    feePercent: info.feePercent.toString(),
     referAddress: info.referAddress,
     flag: info.flag.toString(),
   };
@@ -178,7 +178,7 @@ export function validateCommissionInfo(info: CommissionInfo): void {
   if (!isValidAddress(info.referAddress)) {
     throw new Error('Invalid commission receiver address');
   }
-  if (info.feeBps < 0n) {
+  if (info.feePercent < 0n) {
     throw new Error('Fee cannot be negative');
   }
 }

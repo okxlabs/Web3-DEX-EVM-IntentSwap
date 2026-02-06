@@ -47,7 +47,7 @@ export function orderToEIP712Message(order: Order): Record<string, unknown> {
  */
 export function commissionInfoToMessage(info: CommissionInfo): Record<string, unknown> {
   return {
-    feeBps: info.feeBps.toString(),
+    feePercent: info.feePercent.toString(),
     referAddress: info.referAddress,
     flag: info.flag.toString(),
   };

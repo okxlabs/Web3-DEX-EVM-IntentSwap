@@ -110,7 +110,7 @@ async function advancedExample() {
     commissionInfos: [],
     signature: '0x' + '0'.repeat(130), // Placeholder
     solverFeeInfo: {
-      feeBps: 0,
+      feePercent: 0,
       solverAddr: '0x0000000000000000000000000000000000000000',
       flag: 0,
     },

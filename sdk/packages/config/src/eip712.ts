@@ -28,7 +28,7 @@ export const EIP712_ORDER_TYPES = {
     { name: 'commissionInfos', type: 'CommissionInfo[]' },
   ],
   CommissionInfo: [
-    { name: 'feeBps', type: 'uint256' },
+    { name: 'feePercent', type: 'uint256' },
     { name: 'referAddress', type: 'address' },
     { name: 'flag', type: 'uint256' },
   ],

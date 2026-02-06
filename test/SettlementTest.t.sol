@@ -116,7 +116,7 @@ contract SettlementTest is Test {
         interactions[2] = new InteractionLib.Data[](0);
 
         SettlementTypes.SurplusFeeInfo memory surplusInfo =
-            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
+            SettlementTypes.SurplusFeeInfo({feePercent: 0, trimReceiver: address(0), flag: 0});
 
         uint256 trader1BalanceBefore = tokenA.balanceOf(trader1);
         // Act
@@ -151,7 +151,7 @@ contract SettlementTest is Test {
         interactions[2] = new InteractionLib.Data[](0);
 
         SettlementTypes.SurplusFeeInfo memory surplusInfo =
-            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
+            SettlementTypes.SurplusFeeInfo({feePercent: 0, trimReceiver: address(0), flag: 0});
 
         // Act
         vm.prank(solver);
@@ -185,7 +185,7 @@ contract SettlementTest is Test {
         interactions[2] = new InteractionLib.Data[](0);
 
         SettlementTypes.SurplusFeeInfo memory surplusInfo =
-            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
+            SettlementTypes.SurplusFeeInfo({feePercent: 0, trimReceiver: address(0), flag: 0});
 
         // Act & Assert
         vm.prank(address(0xBEEF));
@@ -209,7 +209,7 @@ contract SettlementTest is Test {
         prices[1] = 1 ether;
 
         // 1% commission = 10_000_000 in 1e9 precision
-        uint256 commissionBps = 10_000_000;
+        uint256 commissionPercent = 10_000_000;
 
         TradeLib.Data[] memory trades = new TradeLib.Data[](1);
         trades[0] = _createTradeWithFromTokenCommission(
@@ -220,7 +220,7 @@ contract SettlementTest is Test {
             100 ether,
             99 ether, // buyAmount accounts for 1% fee
             referral1,
-            commissionBps,
+            commissionPercent,
             FROM_TOKEN_COMMISSION // ToC (no IS_TO_B flag)
         );
 
@@ -230,7 +230,7 @@ contract SettlementTest is Test {
         interactions[2] = new InteractionLib.Data[](0);
 
         SettlementTypes.SurplusFeeInfo memory surplusInfo =
-            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
+            SettlementTypes.SurplusFeeInfo({feePercent: 0, trimReceiver: address(0), flag: 0});
 
         uint256 referralBalanceBefore = tokenA.balanceOf(referral1);
 
@@ -257,7 +257,7 @@ contract SettlementTest is Test {
         prices[0] = 1 ether;
         prices[1] = 1 ether;
 
-        uint256 commissionBps = 10_000_000; // 1%
+        uint256 commissionPercent = 10_000_000; // 1%
 
         TradeLib.Data[] memory trades = new TradeLib.Data[](1);
         trades[0] = _createTradeWithFromTokenCommission(
@@ -268,7 +268,7 @@ contract SettlementTest is Test {
             100 ether,
             99 ether,
             referral1,
-            commissionBps,
+            commissionPercent,
             FROM_TOKEN_COMMISSION | IS_TO_B // ToB flag
         );
 
@@ -278,7 +278,7 @@ contract SettlementTest is Test {
         interactions[2] = new InteractionLib.Data[](0);
 
         SettlementTypes.SurplusFeeInfo memory surplusInfo =
-            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
+            SettlementTypes.SurplusFeeInfo({feePercent: 0, trimReceiver: address(0), flag: 0});
 
         uint256 referralBalanceBefore = tokenA.balanceOf(referral1);
 
@@ -307,11 +307,11 @@ contract SettlementTest is Test {
         prices[0] = 1 ether;
         prices[1] = 1 ether;
 
-        uint256 commissionBps = 20_000_000; // 2%
+        uint256 commissionPercent = 20_000_000; // 2%
 
         TradeLib.Data[] memory trades = new TradeLib.Data[](1);
         trades[0] = _createTradeWithToTokenCommission(
-            trader1, trader1PrivateKey, 0, 1, 100 ether, 100 ether, referral1, commissionBps
+            trader1, trader1PrivateKey, 0, 1, 100 ether, 100 ether, referral1, commissionPercent
         );
 
         InteractionLib.Data[][3] memory interactions;
@@ -320,7 +320,7 @@ contract SettlementTest is Test {
         interactions[2] = new InteractionLib.Data[](0);
 
         SettlementTypes.SurplusFeeInfo memory surplusInfo =
-            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
+            SettlementTypes.SurplusFeeInfo({feePercent: 0, trimReceiver: address(0), flag: 0});
 
         uint256 referralBalanceBefore = tokenB.balanceOf(referral1);
 
@@ -372,7 +372,7 @@ contract SettlementTest is Test {
         interactions[2] = new InteractionLib.Data[](0);
 
         SettlementTypes.SurplusFeeInfo memory surplusInfo =
-            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
+            SettlementTypes.SurplusFeeInfo({feePercent: 0, trimReceiver: address(0), flag: 0});
 
         uint256 solverBalanceBefore = tokenA.balanceOf(solverFeeRecipient);
 
@@ -411,7 +411,7 @@ contract SettlementTest is Test {
 
         // 10% surplus fee to trim receiver
         SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
-            feeBps: 100_000_000, // 10%
+            feePercent: 100_000_000, // 10%
             trimReceiver: trimReceiver,
             flag: 0
         });
@@ -448,7 +448,7 @@ contract SettlementTest is Test {
         interactions[2] = new InteractionLib.Data[](0);
 
         SettlementTypes.SurplusFeeInfo memory surplusInfo =
-            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
+            SettlementTypes.SurplusFeeInfo({feePercent: 0, trimReceiver: address(0), flag: 0});
 
         // Act & Assert
         vm.prank(solver);
@@ -478,7 +478,7 @@ contract SettlementTest is Test {
         interactions[2] = new InteractionLib.Data[](0);
 
         SettlementTypes.SurplusFeeInfo memory surplusInfo =
-            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
+            SettlementTypes.SurplusFeeInfo({feePercent: 0, trimReceiver: address(0), flag: 0});
 
         // Act & Assert
         vm.prank(solver);
@@ -486,8 +486,8 @@ contract SettlementTest is Test {
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
     }
 
-    /// @notice Test surplus fee bps validation
-    function test_settle_revertIfInvalidSurplusFeeBps() public {
+    /// @notice Test surplus fee percent validation
+    function test_settle_revertIfInvalidSurplusFeePercent() public {
         IERC20[] memory tokens = new IERC20[](2);
         tokens[0] = IERC20(address(tokenA));
         tokens[1] = IERC20(address(tokenB));
@@ -505,13 +505,13 @@ contract SettlementTest is Test {
 
         // Invalid: > 50%
         SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
-            feeBps: 6e8, // 60% - exceeds 50% limit
+            feePercent: 6e8, // 60% - exceeds 50% limit
             trimReceiver: address(0),
             flag: 0
         });
 
         vm.prank(solver);
-        vm.expectRevert("invalid surplus fee bps");
+        vm.expectRevert("invalid surplus fee percent");
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
     }
 
@@ -538,7 +538,7 @@ contract SettlementTest is Test {
         interactions[2] = new InteractionLib.Data[](0);
 
         SettlementTypes.SurplusFeeInfo memory surplusInfo =
-            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
+            SettlementTypes.SurplusFeeInfo({feePercent: 0, trimReceiver: address(0), flag: 0});
 
         // Act
         vm.prank(solver);
@@ -569,7 +569,7 @@ contract SettlementTest is Test {
         trade.flags = 0; // Sell order, fill-or-kill, EIP-712
         trade.executedAmount = sellAmount;
         trade.commissionInfos = new OrderLib.CommissionInfo[](0);
-        trade.solverFeeInfo = TradeLib.SolverFeeInfo({feeBps: 0, solverAddr: address(0), flag: 0});
+        trade.solverFeeInfo = TradeLib.SolverFeeInfo({feePercent: 0, solverAddr: address(0), flag: 0});
         trade.signature = _signOrder(trade, privateKey);
     }
 
@@ -581,35 +581,8 @@ contract SettlementTest is Test {
         uint256 sellAmount,
         uint256 buyAmount,
         address referral,
-        uint256 feeBps,
+        uint256 feePercent,
         uint256 flag
-    ) internal view returns (TradeLib.Data memory trade) {
-        trade.fromTokenIndex = fromTokenIndex;
-        trade.toTokenIndex = toTokenIndex;
-        trade.receiver = address(0);
-        trade.fromAmount = sellAmount;
-        trade.toAmount = buyAmount;
-        trade.validTo = uint32(block.timestamp + 1 hours);
-        trade.appData = bytes32(0);
-        trade.flags = 0;
-        trade.executedAmount = sellAmount;
-
-        trade.commissionInfos = new OrderLib.CommissionInfo[](1);
-        trade.commissionInfos[0] = OrderLib.CommissionInfo({feeBps: feeBps, referAddress: referral, flag: flag});
-
-        trade.solverFeeInfo = TradeLib.SolverFeeInfo({feeBps: 0, solverAddr: address(0), flag: 0});
-        trade.signature = _signOrder(trade, privateKey);
-    }
-
-    function _createTradeWithToTokenCommission(
-        address trader,
-        uint256 privateKey,
-        uint256 fromTokenIndex,
-        uint256 toTokenIndex,
-        uint256 sellAmount,
-        uint256 buyAmount,
-        address referral,
-        uint256 feeBps
     ) internal view returns (TradeLib.Data memory trade) {
         trade.fromTokenIndex = fromTokenIndex;
         trade.toTokenIndex = toTokenIndex;
@@ -623,9 +596,37 @@ contract SettlementTest is Test {
 
         trade.commissionInfos = new OrderLib.CommissionInfo[](1);
         trade.commissionInfos[0] =
-            OrderLib.CommissionInfo({feeBps: feeBps, referAddress: referral, flag: TO_TOKEN_COMMISSION});
+            OrderLib.CommissionInfo({feePercent: feePercent, referAddress: referral, flag: flag});
 
-        trade.solverFeeInfo = TradeLib.SolverFeeInfo({feeBps: 0, solverAddr: address(0), flag: 0});
+        trade.solverFeeInfo = TradeLib.SolverFeeInfo({feePercent: 0, solverAddr: address(0), flag: 0});
+        trade.signature = _signOrder(trade, privateKey);
+    }
+
+    function _createTradeWithToTokenCommission(
+        address trader,
+        uint256 privateKey,
+        uint256 fromTokenIndex,
+        uint256 toTokenIndex,
+        uint256 sellAmount,
+        uint256 buyAmount,
+        address referral,
+        uint256 feePercent
+    ) internal view returns (TradeLib.Data memory trade) {
+        trade.fromTokenIndex = fromTokenIndex;
+        trade.toTokenIndex = toTokenIndex;
+        trade.receiver = address(0);
+        trade.fromAmount = sellAmount;
+        trade.toAmount = buyAmount;
+        trade.validTo = uint32(block.timestamp + 1 hours);
+        trade.appData = bytes32(0);
+        trade.flags = 0;
+        trade.executedAmount = sellAmount;
+
+        trade.commissionInfos = new OrderLib.CommissionInfo[](1);
+        trade.commissionInfos[0] =
+            OrderLib.CommissionInfo({feePercent: feePercent, referAddress: referral, flag: TO_TOKEN_COMMISSION});
+
+        trade.solverFeeInfo = TradeLib.SolverFeeInfo({feePercent: 0, solverAddr: address(0), flag: 0});
         trade.signature = _signOrder(trade, privateKey);
     }
 
@@ -637,7 +638,7 @@ contract SettlementTest is Test {
         uint256 sellAmount,
         uint256 buyAmount,
         address solverAddr,
-        uint256 feeBps,
+        uint256 feePercent,
         uint256 flag
     ) internal view returns (TradeLib.Data memory trade) {
         trade.fromTokenIndex = fromTokenIndex;
@@ -651,7 +652,8 @@ contract SettlementTest is Test {
         trade.executedAmount = sellAmount;
         trade.commissionInfos = new OrderLib.CommissionInfo[](0);
 
-        trade.solverFeeInfo = TradeLib.SolverFeeInfo({feeBps: feeBps, solverAddr: solverAddr, flag: flag});
+        trade.solverFeeInfo =
+            TradeLib.SolverFeeInfo({feePercent: feePercent, solverAddr: solverAddr, flag: flag});
         trade.signature = _signOrder(trade, privateKey);
     }
 
@@ -673,7 +675,7 @@ contract SettlementTest is Test {
         trade.flags = 0;
         trade.executedAmount = sellAmount;
         trade.commissionInfos = new OrderLib.CommissionInfo[](0);
-        trade.solverFeeInfo = TradeLib.SolverFeeInfo({feeBps: 0, solverAddr: address(0), flag: 0});
+        trade.solverFeeInfo = TradeLib.SolverFeeInfo({feePercent: 0, solverAddr: address(0), flag: 0});
         trade.signature = _signOrder(trade, privateKey);
     }
 

@@ -7,13 +7,13 @@ import "../interfaces/IERC20.sol";
 library OrderLib {
     /// @dev Commission configuration signed by the user as part of the order.
     /// @notice Key data structure (offchain + onchain shared semantics).
-    /// - feeBps: commission rate in 1e9 precision (decimal 9). The total commission rate per
-    ///   order is capped at 3% (see Settlement.COMMISSION_MAX_TOTAL_BPS).
+    /// - feePercent: commission rate in 1e9 precision (decimal 9). The total commission rate per
+    ///   order is capped at 3% (see FeeLib.COMMISSION_MAX_TOTAL_PERCENT).
     /// - referAddress: commission receiver address.
     /// - flag: compact bitmask (direction + fund-flow + offchain labels). The contract enforces
     ///   direction/fund-flow consistency, while label bits are only parsed offchain.
     struct CommissionInfo {
-        uint256 feeBps;
+        uint256 feePercent;
         address referAddress;
         uint256 flag;
     }
@@ -49,15 +49,15 @@ library OrderLib {
     ///         "bool partiallyFillable," +
     ///         "CommissionInfo[] commissionInfos" +
     ///     ")" +
-    ///     "CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)"
+    ///     "CommissionInfo(uint256 feePercent,address referAddress,uint256 flag)"
     /// )
     /// ```
     bytes32 internal constant TYPE_HASH = keccak256(
-        "Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromAmount,uint256 toAmount,uint32 validTo,bytes32 appData,bytes32 kind,bool partiallyFillable,CommissionInfo[] commissionInfos)CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)"
+        "Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromAmount,uint256 toAmount,uint32 validTo,bytes32 appData,bytes32 kind,bool partiallyFillable,CommissionInfo[] commissionInfos)CommissionInfo(uint256 feePercent,address referAddress,uint256 flag)"
     );
 
     bytes32 internal constant COMMISSION_INFO_TYPE_HASH =
-        keccak256("CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)");
+        keccak256("CommissionInfo(uint256 feePercent,address referAddress,uint256 flag)");
 
     /// @dev The marker value for an exactIn order for computing the order struct
     /// hash. This allows the EIP-712 compatible wallets to display a
@@ -166,7 +166,7 @@ library OrderLib {
     }
 
     function commissionInfoHash(CommissionInfo memory info) internal pure returns (bytes32) {
-        return keccak256(abi.encode(COMMISSION_INFO_TYPE_HASH, info.feeBps, info.referAddress, info.flag));
+        return keccak256(abi.encode(COMMISSION_INFO_TYPE_HASH, info.feePercent, info.referAddress, info.flag));
     }
 
     function commissionInfosHash(CommissionInfo[] memory infos) internal pure returns (bytes32 result) {

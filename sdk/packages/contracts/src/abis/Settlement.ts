@@ -81,7 +81,7 @@ export const SETTLEMENT_ABI = [
             type: 'tuple[]',
             internalType: 'struct OrderLib.CommissionInfo[]',
             components: [
-              { name: 'feeBps', type: 'uint256', internalType: 'uint256' },
+              { name: 'feePercent', type: 'uint256', internalType: 'uint256' },
               { name: 'referAddress', type: 'address', internalType: 'address' },
               { name: 'flag', type: 'uint256', internalType: 'uint256' },
             ],
@@ -92,7 +92,7 @@ export const SETTLEMENT_ABI = [
             type: 'tuple',
             internalType: 'struct TradeLib.SolverFeeInfo',
             components: [
-              { name: 'feeBps', type: 'uint256', internalType: 'uint256' },
+              { name: 'feePercent', type: 'uint256', internalType: 'uint256' },
               { name: 'solverAddr', type: 'address', internalType: 'address' },
               { name: 'flag', type: 'uint256', internalType: 'uint256' },
             ],
@@ -114,7 +114,7 @@ export const SETTLEMENT_ABI = [
         type: 'tuple',
         internalType: 'struct SettlementTypes.SurplusFeeInfo',
         components: [
-          { name: 'feeBps', type: 'uint256', internalType: 'uint256' },
+          { name: 'feePercent', type: 'uint256', internalType: 'uint256' },
           { name: 'trimReceiver', type: 'address', internalType: 'address' },
           { name: 'flag', type: 'uint256', internalType: 'uint256' },
         ],
@@ -248,7 +248,7 @@ export const SETTLEMENT_ABI = [
       { name: 'orderUID', type: 'bytes', indexed: false, internalType: 'bytes' },
       { name: 'token', type: 'address', indexed: true, internalType: 'address' },
       { name: 'referral', type: 'address', indexed: true, internalType: 'address' },
-      { name: 'feeBps', type: 'uint256', indexed: false, internalType: 'uint256' },
+      { name: 'feePercent', type: 'uint256', indexed: false, internalType: 'uint256' },
       { name: 'feeAmount', type: 'uint256', indexed: false, internalType: 'uint256' },
       { name: 'flag', type: 'uint256', indexed: false, internalType: 'uint256' },
     ],
@@ -260,8 +260,8 @@ export const SETTLEMENT_ABI = [
     inputs: [
       { name: 'orderUID', type: 'bytes', indexed: false, internalType: 'bytes' },
       { name: 'token', type: 'address', indexed: true, internalType: 'address' },
-      { name: 'sovlerAddr', type: 'address', indexed: true, internalType: 'address' },
-      { name: 'feeBps', type: 'uint256', indexed: false, internalType: 'uint256' },
+      { name: 'solverAddr', type: 'address', indexed: true, internalType: 'address' },
+      { name: 'feePercent', type: 'uint256', indexed: false, internalType: 'uint256' },
       { name: 'feeAmount', type: 'uint256', indexed: false, internalType: 'uint256' },
       { name: 'flag', type: 'uint256', indexed: false, internalType: 'uint256' },
     ],
@@ -273,7 +273,7 @@ export const SETTLEMENT_ABI = [
     inputs: [
       { name: 'token', type: 'address', indexed: true, internalType: 'address' },
       { name: 'trimAddress', type: 'address', indexed: true, internalType: 'address' },
-      { name: 'feeBps', type: 'uint256', indexed: false, internalType: 'uint256' },
+      { name: 'feePercent', type: 'uint256', indexed: false, internalType: 'uint256' },
       { name: 'feeAmount', type: 'uint256', indexed: false, internalType: 'uint256' },
       { name: 'flag', type: 'uint256', indexed: false, internalType: 'uint256' },
     ],

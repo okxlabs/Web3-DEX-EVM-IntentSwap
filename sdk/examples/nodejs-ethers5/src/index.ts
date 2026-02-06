@@ -113,7 +113,7 @@ async function main() {
     toAmount: ethers.utils.parseUnits('1000', 6).toBigInt(),
     commissionInfos: [
       {
-        feeBps: 10_000_000n, // 1% fee (in 1e9 precision)
+        feePercent: 10_000_000n, // 1% fee (in 1e9 precision)
         referAddress: '0x0000000000000000000000000000000000000001', // Fee recipient
         flag: 1n << 255n, // FROM_TOKEN_COMMISSION flag
       },
@@ -121,7 +121,7 @@ async function main() {
   });
   console.log('   Order with 1% commission fee created');
   console.log(`   - Commission recipient: ${orderWithFees.commissionInfos[0].referAddress}`);
-  console.log(`   - Commission rate: ${Number(orderWithFees.commissionInfos[0].feeBps) / 1e7}%`);
+  console.log(`   - Commission rate: ${Number(orderWithFees.commissionInfos[0].feePercent) / 1e7}%`);
 
   console.log('\n✅ Example completed successfully!');
   console.log('\nNext steps:');
