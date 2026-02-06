@@ -8,7 +8,7 @@ library OrderLib {
     /// @dev Commission configuration signed by the user as part of the order.
     /// @notice Key data structure (offchain + onchain shared semantics).
     /// - feePercent: commission rate in 1e9 precision (decimal 9). The total commission rate per
-    ///   order is capped at 3% (see Settlement.COMMISSION_MAX_TOTAL_BPS).
+    ///   order is capped at 3% (see FeeLib.COMMISSION_MAX_TOTAL_PERCENT).
     /// - referAddress: commission receiver address.
     /// - flag: compact bitmask (direction + fund-flow + offchain labels). The contract enforces
     ///   direction/fund-flow consistency, while label bits are only parsed offchain.
