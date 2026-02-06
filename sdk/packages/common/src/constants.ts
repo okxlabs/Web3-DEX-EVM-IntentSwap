@@ -9,15 +9,15 @@
 export const COMMISSION_DENOM = 1_000_000_000n;
 
 /**
- * Maximum total commission in basis points (3%)
- * In 1e9 precision: 30_000_000 / 1_000_000_000 = 3%
+ * Maximum total commission (3%) in 1e9 precision (decimal 9).
+ * 30_000_000 / 1_000_000_000 = 3%
  */
-export const COMMISSION_MAX_TOTAL_BPS = 30_000_000n;
+export const COMMISSION_MAX_TOTAL_PERCENT = 30_000_000n;
 
 /**
- * Maximum surplus fee in basis points (50%)
+ * Maximum surplus fee (50%) in 1e9 precision (decimal 9).
  */
-export const SURPLUS_MAX_FEE_BPS = 500_000_000n;
+export const SURPLUS_MAX_FEE_PERCENT = 500_000_000n;
 
 /**
  * Maximum number of commission entries per order

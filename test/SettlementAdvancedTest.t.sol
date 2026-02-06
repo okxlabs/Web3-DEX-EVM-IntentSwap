@@ -21,7 +21,7 @@ contract SettlementAdvancedTest is Test {
     uint256 private constant FROM_TOKEN_COMMISSION = 1 << 255;
     uint256 private constant TO_TOKEN_COMMISSION = 1 << 254;
     uint256 private constant IS_TO_B = 1 << 253;
-    uint256 private constant COMMISSION_MAX_BPS = 30_000_000; // 3%
+    uint256 private constant COMMISSION_MAX_PERCENT = 30_000_000; // 3%
 
     // ============ Test Accounts ============
 
@@ -235,7 +235,7 @@ contract SettlementAdvancedTest is Test {
 
         OrderLib.CommissionInfo[] memory commissions = new OrderLib.CommissionInfo[](1);
         commissions[0] = OrderLib.CommissionInfo({
-            feePercent: COMMISSION_MAX_BPS, // 3%
+            feePercent: COMMISSION_MAX_PERCENT, // 3%
             referAddress: referral1,
             flag: FROM_TOKEN_COMMISSION
         });
@@ -264,7 +264,7 @@ contract SettlementAdvancedTest is Test {
 
         OrderLib.CommissionInfo[] memory commissions = new OrderLib.CommissionInfo[](1);
         commissions[0] = OrderLib.CommissionInfo({
-            feePercent: COMMISSION_MAX_BPS + 1, // >3%
+            feePercent: COMMISSION_MAX_PERCENT + 1, // >3%
             referAddress: referral1,
             flag: FROM_TOKEN_COMMISSION
         });
@@ -276,7 +276,7 @@ contract SettlementAdvancedTest is Test {
             _defaultParams();
 
         vm.prank(solver);
-        vm.expectRevert("commission bps too high");
+        vm.expectRevert("commission percent too high");
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
     }
 

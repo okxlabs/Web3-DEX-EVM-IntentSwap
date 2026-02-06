@@ -260,7 +260,7 @@ export const SETTLEMENT_ABI = [
     inputs: [
       { name: 'orderUID', type: 'bytes', indexed: false, internalType: 'bytes' },
       { name: 'token', type: 'address', indexed: true, internalType: 'address' },
-      { name: 'sovlerAddr', type: 'address', indexed: true, internalType: 'address' },
+      { name: 'solverAddr', type: 'address', indexed: true, internalType: 'address' },
       { name: 'feePercent', type: 'uint256', indexed: false, internalType: 'uint256' },
       { name: 'feeAmount', type: 'uint256', indexed: false, internalType: 'uint256' },
       { name: 'flag', type: 'uint256', indexed: false, internalType: 'uint256' },

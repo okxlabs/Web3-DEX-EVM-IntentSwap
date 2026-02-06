@@ -209,7 +209,7 @@ contract SettlementTest is Test {
         prices[1] = 1 ether;
 
         // 1% commission = 10_000_000 in 1e9 precision
-        uint256 commissionBps = 10_000_000;
+        uint256 commissionPercent = 10_000_000;
 
         TradeLib.Data[] memory trades = new TradeLib.Data[](1);
         trades[0] = _createTradeWithFromTokenCommission(
@@ -220,7 +220,7 @@ contract SettlementTest is Test {
             100 ether,
             99 ether, // buyAmount accounts for 1% fee
             referral1,
-            commissionBps,
+            commissionPercent,
             FROM_TOKEN_COMMISSION // ToC (no IS_TO_B flag)
         );
 
@@ -257,7 +257,7 @@ contract SettlementTest is Test {
         prices[0] = 1 ether;
         prices[1] = 1 ether;
 
-        uint256 commissionBps = 10_000_000; // 1%
+        uint256 commissionPercent = 10_000_000; // 1%
 
         TradeLib.Data[] memory trades = new TradeLib.Data[](1);
         trades[0] = _createTradeWithFromTokenCommission(
@@ -268,7 +268,7 @@ contract SettlementTest is Test {
             100 ether,
             99 ether,
             referral1,
-            commissionBps,
+            commissionPercent,
             FROM_TOKEN_COMMISSION | IS_TO_B // ToB flag
         );
 
@@ -307,11 +307,11 @@ contract SettlementTest is Test {
         prices[0] = 1 ether;
         prices[1] = 1 ether;
 
-        uint256 commissionBps = 20_000_000; // 2%
+        uint256 commissionPercent = 20_000_000; // 2%
 
         TradeLib.Data[] memory trades = new TradeLib.Data[](1);
         trades[0] = _createTradeWithToTokenCommission(
-            trader1, trader1PrivateKey, 0, 1, 100 ether, 100 ether, referral1, commissionBps
+            trader1, trader1PrivateKey, 0, 1, 100 ether, 100 ether, referral1, commissionPercent
         );
 
         InteractionLib.Data[][3] memory interactions;
@@ -486,8 +486,8 @@ contract SettlementTest is Test {
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
     }
 
-    /// @notice Test surplus fee bps validation
-    function test_settle_revertIfInvalidSurplusFeeBps() public {
+    /// @notice Test surplus fee percent validation
+    function test_settle_revertIfInvalidSurplusFeePercent() public {
         IERC20[] memory tokens = new IERC20[](2);
         tokens[0] = IERC20(address(tokenA));
         tokens[1] = IERC20(address(tokenB));
@@ -511,7 +511,7 @@ contract SettlementTest is Test {
         });
 
         vm.prank(solver);
-        vm.expectRevert("invalid surplus fee bps");
+        vm.expectRevert("invalid surplus fee percent");
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
     }
 

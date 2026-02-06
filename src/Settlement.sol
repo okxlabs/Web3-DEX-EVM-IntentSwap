@@ -70,7 +70,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     event SolverFeePaid(
         bytes orderUID,
         address indexed token,
-        address indexed sovlerAddr,
+        address indexed solverAddr,
         uint256 feePercent,
         uint256 feeAmount,
         uint256 flag
@@ -121,7 +121,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         InteractionLib.Data[][3] calldata interactions,
         SettlementTypes.SurplusFeeInfo calldata surplusFeeInfo
     ) external nonReentrant onlySolver {
-        require(surplusFeeInfo.feePercent <= 5e8, "invalid surplus fee bps");
+        require(surplusFeeInfo.feePercent <= 5e8, "invalid surplus fee percent");
         require(tokens.length == clearingPrices.length, "tokens/prices length mismatch");
 
         // Phase 1: Pre-swap interactions

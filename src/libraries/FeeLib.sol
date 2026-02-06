@@ -9,7 +9,7 @@ import "./TradeLib.sol";
 /// @dev Centralizes fee computation to ensure consistency and reduce code duplication.
 library FeeLib {
     uint256 internal constant COMMISSION_DENOM = 1e9;
-    uint256 internal constant COMMISSION_MAX_TOTAL_BPS = 30_000_000; // 3% in 1e9 precision
+    uint256 internal constant COMMISSION_MAX_TOTAL_PERCENT = 30_000_000; // 3% in 1e9 precision
 
     // Flag bit masks (shared with offchain components)
     uint256 internal constant FROM_TOKEN_COMMISSION = 1 << 255;
@@ -35,7 +35,7 @@ library FeeLib {
     ) internal pure returns (FromFeeResult memory result) {
         require(infos.length <= 3, "too many commission infos");
 
-        uint256 totalBps;
+        uint256 totalPercent;
         bool seenFrom;
         bool seenTo;
         bool seenToB;
@@ -44,7 +44,7 @@ library FeeLib {
         // Single pass: validate + compute fromToken fees
         for (uint256 i = 0; i < infos.length; i++) {
             OrderLib.CommissionInfo memory info = infos[i];
-            totalBps += info.feePercent;
+            totalPercent += info.feePercent;
 
             bool isFrom = (info.flag & FROM_TOKEN_COMMISSION) != 0;
             bool isTo = (info.flag & TO_TOKEN_COMMISSION) != 0;
@@ -68,7 +68,7 @@ library FeeLib {
             }
         }
 
-        require(totalBps <= COMMISSION_MAX_TOTAL_BPS, "commission bps too high");
+        require(totalPercent <= COMMISSION_MAX_TOTAL_PERCENT, "commission percent too high");
         require(!(seenFrom && seenTo), "mixed commission directions");
         require(!(seenToB && seenToC), "mixed isToB flags");
 
@@ -82,7 +82,7 @@ library FeeLib {
 
         if (solverFeeInfo.feePercent > 0) {
             require(!(result.solverIsFrom && result.solverIsTo), "invalid solver fee direction");
-            if (totalBps > 0) {
+            if (totalPercent > 0) {
                 require(
                     (seenFrom && result.solverIsFrom) || (seenTo && result.solverIsTo),
                     "solver/referral fee direction mismatch"
