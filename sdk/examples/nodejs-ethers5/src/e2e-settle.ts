@@ -149,7 +149,7 @@ async function main() {
     const encodedType = encoder.encodeType('Order');
     const typeHash = ethers.utils.id(encodedType);
     const expectedType =
-      'Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromAmount,uint256 toAmount,uint32 validTo,bytes32 appData,bytes32 kind,bool partiallyFillable,CommissionInfo[] commissionInfos)CommissionInfo(uint256 feeBps,address referAddress,uint256 flag)';
+      'Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromAmount,uint256 toAmount,uint32 validTo,bytes32 appData,bytes32 kind,bool partiallyFillable,CommissionInfo[] commissionInfos)CommissionInfo(uint256 feePercent,address referAddress,uint256 flag)';
     const expectedTypeHash = ethers.utils.id(expectedType);
     console.log('EIP712 encodeType(Order):', encodedType);
     console.log('EIP712 typeHash(Order):', typeHash);
@@ -176,7 +176,7 @@ async function main() {
       commissionInfos: [],
       signature: signedOrder.signature,
       solverFeeInfo: {
-        feeBps: 0,
+        feePercent: 0,
         solverAddr: ethers.constants.AddressZero,
         flag: 0,
       },
@@ -185,7 +185,7 @@ async function main() {
 
   const interactions: any = [[], [], []];
   const surplusFeeInfo = {
-    feeBps: 0,
+    feePercent: 0,
     trimReceiver: ethers.constants.AddressZero,
     flag: 0,
   };

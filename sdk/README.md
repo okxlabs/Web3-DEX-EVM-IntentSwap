@@ -121,7 +121,7 @@ const order = await sdk.createOrder({
   // ... other params
   commissionInfos: [
     {
-      feeBps: 10_000_000n, // 1% fee (in 1e9 precision)
+      feePercent: 10_000_000n, // 1% fee (in 1e9 precision)
       referAddress: '0x...', // Fee recipient
       flag: CommissionFlags.FROM_TOKEN_COMMISSION, // Fee from sell token
     },

@@ -44,7 +44,7 @@ library FeeLib {
         // Single pass: validate + compute fromToken fees
         for (uint256 i = 0; i < infos.length; i++) {
             OrderLib.CommissionInfo memory info = infos[i];
-            totalBps += info.feeBps;
+            totalBps += info.feePercent;
 
             bool isFrom = (info.flag & FROM_TOKEN_COMMISSION) != 0;
             bool isTo = (info.flag & TO_TOKEN_COMMISSION) != 0;
@@ -52,8 +52,8 @@ library FeeLib {
 
             require(!(isFrom && isTo) && (isFrom || isTo), "invalid commission direction");
 
-            // Only track direction/fund-flow when feeBps > 0
-            if (info.feeBps > 0) {
+            // Only track direction/fund-flow when feePercent > 0
+            if (info.feePercent > 0) {
                 if (isFrom) seenFrom = true;
                 if (isTo) seenTo = true;
                 if (isToB) seenToB = true;
@@ -61,8 +61,8 @@ library FeeLib {
             }
 
             // Compute fromToken fee (fee may be 0 due to small amount, which is allowed)
-            if (isFrom && info.feeBps > 0) {
-                uint256 fee = calculateFee(fromGross, info.feeBps);
+            if (isFrom && info.feePercent > 0) {
+                uint256 fee = calculateFee(fromGross, info.feePercent);
                 result.totalFee += fee;
                 if (!isToB) result.tocFee += fee;
             }
@@ -75,12 +75,12 @@ library FeeLib {
         result.isToB = seenToB;
 
         // Validate and compute solver fee
-        result.solverIsFrom = solverFeeInfo.feeBps > 0 && (solverFeeInfo.flag & FROM_TOKEN_COMMISSION) != 0
+        result.solverIsFrom = solverFeeInfo.feePercent > 0 && (solverFeeInfo.flag & FROM_TOKEN_COMMISSION) != 0
             && (solverFeeInfo.flag & TO_TOKEN_COMMISSION) == 0;
-        result.solverIsTo = solverFeeInfo.feeBps > 0 && (solverFeeInfo.flag & TO_TOKEN_COMMISSION) != 0
+        result.solverIsTo = solverFeeInfo.feePercent > 0 && (solverFeeInfo.flag & TO_TOKEN_COMMISSION) != 0
             && (solverFeeInfo.flag & FROM_TOKEN_COMMISSION) == 0;
 
-        if (solverFeeInfo.feeBps > 0) {
+        if (solverFeeInfo.feePercent > 0) {
             require(!(result.solverIsFrom && result.solverIsTo), "invalid solver fee direction");
             if (totalBps > 0) {
                 require(
@@ -92,7 +92,7 @@ library FeeLib {
 
         // Add solver fromToken fee
         if (result.solverIsFrom) {
-            uint256 fee = calculateFee(fromGross, solverFeeInfo.feeBps);
+            uint256 fee = calculateFee(fromGross, solverFeeInfo.feePercent);
             result.totalFee += fee;
             if ((solverFeeInfo.flag & IS_TO_B) == 0) result.tocFee += fee;
         }
@@ -108,21 +108,21 @@ library FeeLib {
         bool solverIsTo
     ) internal pure returns (uint256 totalFee) {
         for (uint256 i = 0; i < infos.length; i++) {
-            if ((infos[i].flag & TO_TOKEN_COMMISSION) == 0 || infos[i].feeBps == 0) continue;
-            totalFee += calculateFee(toGross, infos[i].feeBps);
+            if ((infos[i].flag & TO_TOKEN_COMMISSION) == 0 || infos[i].feePercent == 0) continue;
+            totalFee += calculateFee(toGross, infos[i].feePercent);
         }
         if (solverIsTo) {
-            totalFee += calculateFee(toGross, solverFeeInfo.feeBps);
+            totalFee += calculateFee(toGross, solverFeeInfo.feePercent);
         }
         require(totalFee <= toGross, "fees exceed to");
     }
 
-    /// @notice Calculates fee amount from base amount and bps.
+    /// @notice Calculates fee amount from base amount and fee rate.
     /// @param baseAmount The base amount to calculate fee from.
-    /// @param feeBps Fee rate in 1e9 precision.
+    /// @param feePercent Fee rate in 1e9 precision.
     /// @return feeAmount Computed fee amount.
-    function calculateFee(uint256 baseAmount, uint256 feeBps) internal pure returns (uint256 feeAmount) {
-        if (feeBps == 0) return 0;
-        feeAmount = (baseAmount * feeBps) / COMMISSION_DENOM;
+    function calculateFee(uint256 baseAmount, uint256 feePercent) internal pure returns (uint256 feeAmount) {
+        if (feePercent == 0) return 0;
+        feeAmount = (baseAmount * feePercent) / COMMISSION_DENOM;
     }
 }

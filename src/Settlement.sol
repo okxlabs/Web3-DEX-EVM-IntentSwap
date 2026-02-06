@@ -59,20 +59,29 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     event OrderInvalidated(address indexed owner, bytes orderUid);
 
     event CommissionFeePaid(
-        bytes orderUID, address indexed token, address indexed referral, uint256 feeBps, uint256 feeAmount, uint256 flag
+        bytes orderUID,
+        address indexed token,
+        address indexed referral,
+        uint256 feePercent,
+        uint256 feeAmount,
+        uint256 flag
     );
 
     event SolverFeePaid(
         bytes orderUID,
         address indexed token,
         address indexed sovlerAddr,
-        uint256 feeBps,
+        uint256 feePercent,
         uint256 feeAmount,
         uint256 flag
     );
 
     event SurplusFeePaid(
-        address indexed token, address indexed trimAddress, uint256 feeBps, uint256 feeAmount, uint256 flag
+        address indexed token,
+        address indexed trimAddress,
+        uint256 feePercent,
+        uint256 feeAmount,
+        uint256 flag
     );
 
     event SurplusFeeUserPaid(bytes orderUID, address indexed token, address indexed userAddress, uint256 feeAmount);
@@ -112,7 +121,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         InteractionLib.Data[][3] calldata interactions,
         SettlementTypes.SurplusFeeInfo calldata surplusFeeInfo
     ) external nonReentrant onlySolver {
-        require(surplusFeeInfo.feeBps <= 5e8, "invalid surplus fee bps");
+        require(surplusFeeInfo.feePercent <= 5e8, "invalid surplus fee bps");
         require(tokens.length == clearingPrices.length, "tokens/prices length mismatch");
 
         // Phase 1: Pre-swap interactions
@@ -133,16 +142,16 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         // Phase 6: Execute payouts (Settlement -> users/fee recipients)
         _executePayouts(result.outTransfers);
 
-        // Phase 7: Distribute surplus (returns toToken list to exclude from refund)
+        // Phase 7: Post-settlement interactions (cleanup-only)
+        _executeInteractions(interactions[2]);
+
+        // Phase 8: Distribute surplus (returns toToken list to exclude from refund)
         (IERC20[] memory toTokens, uint256[] memory bonuses) =
             _distributeSurplus(result.outTransfers, result.tradeInfos, surplusFeeInfo);
 
-        // Phase 8: Refund any remaining fromToken balance to users (pro-rata by netFromForSwap).
+        // Phase 9: Refund any remaining fromToken balance to users (pro-rata by netFromForSwap).
         // NOTE: Skip fromTokens that are also toTokens (already distributed as surplus).
         _refundFromTokenResiduals(result.tradeInfos, toTokens);
-
-        // Phase 9: Post-settlement interactions (cleanup-only)
-        _executeInteractions(interactions[2]);
 
         // Phase 10: Emit trade events
         _emitTradeEvents(result.tradeInfos, result.outTransfers, bonuses);
@@ -341,16 +350,16 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         IERC20 token = order.data.fromTokenAddress;
 
         for (uint256 i = 0; i < infos.length; i++) {
-            if ((infos[i].flag & FeeLib.FROM_TOKEN_COMMISSION) == 0 || infos[i].feeBps == 0) continue;
-            uint256 fee = FeeLib.calculateFee(fromGross, infos[i].feeBps);
+            if ((infos[i].flag & FeeLib.FROM_TOKEN_COMMISSION) == 0 || infos[i].feePercent == 0) continue;
+            uint256 fee = FeeLib.calculateFee(fromGross, infos[i].feePercent);
             if (fee == 0) continue;
 
             emit CommissionFeePaid(
-                order.uid, address(token), infos[i].referAddress, infos[i].feeBps, fee, infos[i].flag
+                order.uid, address(token), infos[i].referAddress, infos[i].feePercent, fee, infos[i].flag
             );
             if (feeResult.isToB) {
                 _addToBFromTransfer(
-                    builder, order.uid, token, infos[i].referAddress, infos[i].feeBps, fee, infos[i].flag
+                    builder, order.uid, token, infos[i].referAddress, infos[i].feePercent, fee, infos[i].flag
                 );
             } else {
                 _addToCTransfer(builder, order.owner, token, infos[i].referAddress, fee);
@@ -359,7 +368,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
         // Solver fromToken fee
         if (feeResult.solverIsFrom) {
-            uint256 fee = FeeLib.calculateFee(fromGross, solverFeeInfo.feeBps);
+            uint256 fee = FeeLib.calculateFee(fromGross, solverFeeInfo.feePercent);
             if (fee > 0) {
                 _emitSolverFee(order.uid, token, solverFeeInfo, fee);
                 if ((solverFeeInfo.flag & FeeLib.IS_TO_B) != 0) {
@@ -368,7 +377,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                         order.uid,
                         token,
                         solverFeeInfo.solverAddr,
-                        solverFeeInfo.feeBps,
+                        solverFeeInfo.feePercent,
                         fee,
                         solverFeeInfo.flag
                     );
@@ -391,19 +400,19 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         IERC20 token = order.data.toTokenAddress;
 
         for (uint256 i = 0; i < infos.length; i++) {
-            if ((infos[i].flag & FeeLib.TO_TOKEN_COMMISSION) == 0 || infos[i].feeBps == 0) continue;
-            uint256 fee = FeeLib.calculateFee(toGross, infos[i].feeBps);
+            if ((infos[i].flag & FeeLib.TO_TOKEN_COMMISSION) == 0 || infos[i].feePercent == 0) continue;
+            uint256 fee = FeeLib.calculateFee(toGross, infos[i].feePercent);
             if (fee == 0) continue;
 
             emit CommissionFeePaid(
-                order.uid, address(token), infos[i].referAddress, infos[i].feeBps, fee, infos[i].flag
+                order.uid, address(token), infos[i].referAddress, infos[i].feePercent, fee, infos[i].flag
             );
             _addOutTransfer(builder, infos[i].referAddress, token, fee);
         }
 
         // Solver toToken fee
         if (solverIsTo) {
-            uint256 fee = FeeLib.calculateFee(toGross, solverFeeInfo.feeBps);
+            uint256 fee = FeeLib.calculateFee(toGross, solverFeeInfo.feePercent);
             if (fee > 0) {
                 _emitSolverFee(order.uid, token, solverFeeInfo, fee);
                 _addOutTransfer(builder, solverFeeInfo.solverAddr, token, fee);
@@ -458,12 +467,12 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         bytes memory uid,
         IERC20 token,
         address recipient,
-        uint256 feeBps,
+        uint256 feePercent,
         uint256 amount,
         uint256 flag
     ) private pure {
         b.tobFromTransfers[b.tobFromCount++] =
-            SettlementTypes.ToBFromTokenFeeTransfer(uid, token, recipient, feeBps, amount, flag);
+            SettlementTypes.ToBFromTokenFeeTransfer(uid, token, recipient, feePercent, amount, flag);
     }
 
     // ============================================================================
@@ -565,12 +574,12 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                 address(token) == TransferLib.BUY_ETH_ADDRESS ? address(this).balance : token.balanceOf(address(this));
             if (surplus == 0) continue;
 
-            uint256 trimTotal = (surplus * surplusInfo.feeBps) / COMMISSION_DENOM;
+            uint256 trimTotal = (surplus * surplusInfo.feePercent) / COMMISSION_DENOM;
             uint256 userTotal = surplus - trimTotal;
             if (trimTotal > 0 && surplusInfo.trimReceiver != address(0)) {
                 TransferLib.safeTransfer(token, surplusInfo.trimReceiver, trimTotal);
                 emit SurplusFeePaid(
-                    address(token), surplusInfo.trimReceiver, surplusInfo.feeBps, trimTotal, surplusInfo.flag
+                    address(token), surplusInfo.trimReceiver, surplusInfo.feePercent, trimTotal, surplusInfo.flag
                 );
             }
 
@@ -615,7 +624,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     function _emitSolverFee(bytes memory uid, IERC20 token, TradeLib.SolverFeeInfo calldata info, uint256 amount)
         private
     {
-        emit SolverFeePaid(uid, address(token), info.solverAddr, info.feeBps, amount, info.flag);
+        emit SolverFeePaid(uid, address(token), info.solverAddr, info.feePercent, amount, info.flag);
     }
 
     function _emitTradeEvents(

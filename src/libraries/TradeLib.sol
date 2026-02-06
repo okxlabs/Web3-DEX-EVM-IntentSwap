@@ -11,7 +11,7 @@ library TradeLib {
     using OrderLib for bytes;
 
     struct SolverFeeInfo {
-        uint256 feeBps;
+        uint256 feePercent;
         address solverAddr;
         uint256 flag;
     }

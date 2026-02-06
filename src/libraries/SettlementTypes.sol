@@ -22,7 +22,7 @@ library SettlementTypes {
         bytes orderUid;
         IERC20 token;
         address recipient;
-        uint256 feeBps;
+        uint256 feePercent;
         uint256 amount;
         uint256 flag;
     }
@@ -31,7 +31,7 @@ library SettlementTypes {
 
     /// @dev Surplus fee distribution configuration.
     struct SurplusFeeInfo {
-        uint256 feeBps;
+        uint256 feePercent;
         address trimReceiver;
         uint256 flag;
     }

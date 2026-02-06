@@ -58,7 +58,7 @@ export const CommissionFlags = {
  */
 export interface CommissionInfo {
   /** Commission rate in 1e9 precision (decimal 9). Max 3% total per order */
-  feeBps: bigint;
+  feePercent: bigint;
   /** Commission receiver address */
   referAddress: string;
   /** Compact bitmask (direction + fund-flow + offchain labels) */
@@ -112,7 +112,7 @@ export interface OrderForSigning {
  * CommissionInfo with string format for EIP-712 signing
  */
 export interface CommissionInfoForSigning {
-  feeBps: string;
+  feePercent: string;
   referAddress: string;
   flag: string;
 }
@@ -122,8 +122,8 @@ export interface CommissionInfoForSigning {
  * Mirrors TradeLib.SolverFeeInfo
  */
 export interface SolverFeeInfo {
-  /** Fee rate in basis points */
-  feeBps: bigint;
+  /** Fee rate in 1e9 precision (decimal 9) */
+  feePercent: bigint;
   /** Solver address */
   solverAddr: string;
   /** Direction + fund-flow flag */
@@ -237,7 +237,7 @@ export interface Transfer {
  */
 export interface SurplusFeeInfo {
   /** Surplus fee rate (max 50%) */
-  feeBps: bigint;
+  feePercent: bigint;
   /** Protocol fee recipient */
   trimReceiver: string;
   /** Flag */
