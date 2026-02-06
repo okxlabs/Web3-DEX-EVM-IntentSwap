@@ -142,16 +142,16 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         // Phase 6: Execute payouts (Settlement -> users/fee recipients)
         _executePayouts(result.outTransfers);
 
-        // Phase 7: Post-settlement interactions (cleanup-only)
-        _executeInteractions(interactions[2]);
-
-        // Phase 8: Distribute surplus (returns toToken list to exclude from refund)
+        // Phase 7: Distribute surplus (returns toToken list to exclude from refund)
         (IERC20[] memory toTokens, uint256[] memory bonuses) =
             _distributeSurplus(result.outTransfers, result.tradeInfos, surplusFeeInfo);
 
-        // Phase 9: Refund any remaining fromToken balance to users (pro-rata by netFromForSwap).
+        // Phase 8: Refund any remaining fromToken balance to users (pro-rata by netFromForSwap).
         // NOTE: Skip fromTokens that are also toTokens (already distributed as surplus).
         _refundFromTokenResiduals(result.tradeInfos, toTokens);
+
+        // Phase 9: Post-settlement interactions (cleanup-only)
+        _executeInteractions(interactions[2]);
 
         // Phase 10: Emit trade events
         _emitTradeEvents(result.tradeInfos, result.outTransfers, bonuses);
