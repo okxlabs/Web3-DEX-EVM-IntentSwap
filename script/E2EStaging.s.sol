@@ -161,7 +161,7 @@ contract E2EStaging is Script {
         // Commission: 1% (10_000_000 in 1e9 precision) from fromToken, ToB mode
         OrderLib.CommissionInfo[] memory commissionInfos = new OrderLib.CommissionInfo[](1);
         commissionInfos[0] = OrderLib.CommissionInfo({
-            feeBps: 10_000_000, // 1%
+            feePercent: 10_000_000, // 1%
             referAddress: address(0xDeaD), // referral address
             flag: FROM_TOKEN_COMMISSION | IS_TO_B // fromToken commission, ToB mode
         });
@@ -198,14 +198,14 @@ contract E2EStaging is Script {
         // Note: commission and solver fee must use same direction (both fromToken here)
         OrderLib.CommissionInfo[] memory commissionInfos = new OrderLib.CommissionInfo[](1);
         commissionInfos[0] = OrderLib.CommissionInfo({
-            feeBps: 5_000_000, // 0.5%
+            feePercent: 5_000_000, // 0.5%
             referAddress: address(0xDeaD), // referral address
             flag: FROM_TOKEN_COMMISSION | IS_TO_B // fromToken commission, ToB mode
         });
 
         // Solver fee: 0.5% (5_000_000 in 1e9 precision) from fromToken
         TradeLib.SolverFeeInfo memory solverFeeInfo = TradeLib.SolverFeeInfo({
-            feeBps: 5_000_000, // 0.5%
+            feePercent: 5_000_000, // 0.5%
             solverAddr: solverAddr, // solver receives the fee
             flag: FROM_TOKEN_COMMISSION | IS_TO_B // fromToken fee, ToB mode
         });
@@ -282,7 +282,7 @@ contract E2EStaging is Script {
     }
 
     function _noSolverFee() internal pure returns (TradeLib.SolverFeeInfo memory) {
-        return TradeLib.SolverFeeInfo({feeBps: 0, solverAddr: address(0), flag: 0});
+        return TradeLib.SolverFeeInfo({feePercent: 0, solverAddr: address(0), flag: 0});
     }
 
     function _buildUniswapInteraction(uint256 amountIn)
@@ -354,7 +354,7 @@ contract E2EStaging is Script {
         prices[3] = 100000000000; // 0.0000001 * 1e18
 
         SettlementTypes.SurplusFeeInfo memory surplusFeeInfo =
-            SettlementTypes.SurplusFeeInfo({feeBps: 0, trimReceiver: address(0), flag: 0});
+            SettlementTypes.SurplusFeeInfo({feePercent: 0, trimReceiver: address(0), flag: 0});
 
         vm.startBroadcast(solverPk);
         settlement.settle(settleId, tokens, prices, trades, interactions, surplusFeeInfo);
