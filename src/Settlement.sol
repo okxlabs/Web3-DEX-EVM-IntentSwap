@@ -612,15 +612,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         }
     }
 
-    /// @dev Finds token index or adds new token.
-    function _findOrAddToken(IERC20[] memory tokens, IERC20 token, uint256 count) private pure returns (uint256) {
-        for (uint256 j = 0; j < count; j++) {
-            if (address(tokens[j]) == address(token)) return j;
-        }
-        tokens[count] = token;
-        return count;
-    }
-
     // ============================================================================
     // UTILITIES
     // ============================================================================
