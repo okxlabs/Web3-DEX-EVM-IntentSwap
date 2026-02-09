@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-pragma solidity 0.8.17;
+pragma solidity >=0.7.6 <0.9.0;
 
-/// @title Interaction Library
-library InteractionLib {
+/// @title Gnosis Protocol v2 Interaction Library
+/// @author Gnosis Developers
+library GPv2Interaction {
     /// @dev Interaction data for performing arbitrary contract interactions.
+    /// Submitted to [`GPv2Settlement.settle`] for code execution.
     struct Data {
         address target;
         uint256 value;
@@ -24,11 +26,22 @@ library InteractionLib {
         // interactions.
         // - Solidity will under certain conditions generate code to copy input
         // calldata twice to memory (the second being a "memcopy loop").
+        // <https://github.com/gnosis/gp-v2-contracts/pull/417#issuecomment-775091258>
         // solhint-disable-next-line no-inline-assembly
-        assembly ("memory-safe") {
+        assembly {
             let freeMemoryPointer := mload(0x40)
             calldatacopy(freeMemoryPointer, callData.offset, callData.length)
-            if iszero(call(gas(), target, value, freeMemoryPointer, callData.length, 0, 0)) {
+            if iszero(
+                call(
+                    gas(),
+                    target,
+                    value,
+                    freeMemoryPointer,
+                    callData.length,
+                    0,
+                    0
+                )
+            ) {
                 returndatacopy(0, 0, returndatasize())
                 revert(0, returndatasize())
             }
@@ -40,7 +53,9 @@ library InteractionLib {
     /// @param interaction Interaction data.
     /// @return result The 4 byte function selector of the call encoded in
     /// this interaction.
-    function selector(Data calldata interaction) internal pure returns (bytes4 result) {
+    function selector(
+        Data calldata interaction
+    ) internal pure returns (bytes4 result) {
         bytes calldata callData = interaction.callData;
         if (callData.length >= 4) {
             // NOTE: Read the first word of the interaction's calldata. The
@@ -50,7 +65,7 @@ library InteractionLib {
             // <https://docs.soliditylang.org/en/v0.7.6/abi-spec.html#encoding-of-indexed-event-parameters>
             // <https://docs.soliditylang.org/en/v0.7.6/assembly.html#access-to-external-variables-functions-and-libraries>
             // solhint-disable-next-line no-inline-assembly
-            assembly ("memory-safe") {
+            assembly {
                 result := calldataload(callData.offset)
             }
         }

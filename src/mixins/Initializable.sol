@@ -7,7 +7,7 @@
 // - Inlined `Address.isContract` implementation
 // <https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v3.4.0/contracts/proxy/Initializable.sol>
 
-pragma solidity 0.8.17;
+pragma solidity >=0.7.6 <0.9.0;
 
 /**
  * @dev This is a base contract to aid in writing upgradeable contracts, or any kind of contract that will be deployed
@@ -36,7 +36,10 @@ abstract contract Initializable {
      * @dev Modifier to protect an initializer function from being invoked twice.
      */
     modifier initializer() {
-        require(_initializing || _isConstructor() || !_initialized, "Initializable: initialized");
+        require(
+            _initializing || _isConstructor() || !_initialized,
+            "Initializable: initialized"
+        );
 
         bool isTopLevelCall = !_initializing;
         if (isTopLevelCall) {
@@ -55,7 +58,7 @@ abstract contract Initializable {
     function _isConstructor() private view returns (bool) {
         uint256 size;
         // solhint-disable-next-line no-inline-assembly
-        assembly ("memory-safe") {
+        assembly {
             size := extcodesize(address())
         }
         return size == 0;

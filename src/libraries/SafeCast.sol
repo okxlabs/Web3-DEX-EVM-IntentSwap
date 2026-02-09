@@ -8,7 +8,7 @@
 // - Convert to `type(*).*` notation
 // <https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v3.4.0/contracts/utils/SafeCast.sol>
 
-pragma solidity 0.8.17;
+pragma solidity >=0.7.6 <0.9.0;
 
 /**
  * @dev Wrappers over Solidity's uintXX/intXX casting operators with added overflow
@@ -46,7 +46,10 @@ library SafeCast {
      * - input must be less than or equal to maxInt256.
      */
     function toInt256(uint256 value) internal pure returns (int256) {
-        require(value <= uint256(type(int256).max), "SafeCast: int256 overflow");
+        require(
+            value <= uint256(type(int256).max),
+            "SafeCast: int256 overflow"
+        );
         return int256(value);
     }
 }
