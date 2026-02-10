@@ -257,6 +257,8 @@ abstract contract Signing {
         view
         returns (address owner)
     {
+        require(encodedSignature.length >= 20, "eip1271 signature too short");
+
         // NOTE: Use assembly to read the verifier address from the encoded
         // signature bytes.
         // solhint-disable-next-line no-inline-assembly

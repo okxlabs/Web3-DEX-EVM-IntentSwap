@@ -555,6 +555,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     function _executeInteractions(InteractionLib.Data[] calldata interactions) private {
         for (uint256 i = 0; i < interactions.length; ++i) {
             InteractionLib.Data calldata ix = interactions[i];
+            require(ix.target != address(this), "forbidden self-call");
             require(ix.target != tokenApproveProxy, "forbidden interaction");
             InteractionLib.execute(ix);
             emit Interaction(ix.target, ix.value, InteractionLib.selector(ix));
