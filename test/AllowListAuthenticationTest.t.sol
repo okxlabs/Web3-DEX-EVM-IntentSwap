@@ -19,19 +19,26 @@ contract AllowListAuthenticationTest is Test {
     event SolverRemoved(address solver);
 
     function setUp() public {
-        auth = new AllowListAuthentication(manager);
+        auth = new AllowListAuthentication();
+        auth.initializeManager(manager);
     }
 
-    // ============ constructor Tests ============
+    // ============ initializeManager Tests ============
 
-    function test_constructor_setsManager() public view {
+    function test_initializeManager_setsManager() public view {
         assertEq(auth.manager(), manager);
     }
 
-    function test_constructor_emitsEvent() public {
+    function test_initializeManager_cannotReinitialize() public {
+        vm.expectRevert("Initializable: initialized");
+        auth.initializeManager(nonManager);
+    }
+
+    function test_initializeManager_emitsEvent() public {
+        AllowListAuthentication newAuth = new AllowListAuthentication();
         vm.expectEmit(true, true, true, true);
         emit ManagerChanged(manager, address(0));
-        new AllowListAuthentication(manager);
+        newAuth.initializeManager(manager);
     }
 
     // ============ setManager Tests ============
@@ -45,9 +52,9 @@ contract AllowListAuthenticationTest is Test {
         assertEq(auth.manager(), solver1);
     }
 
-    function test_setManager_revertIfNotManager() public {
+    function test_setManager_revertIfNotManagerOrOwner() public {
         vm.prank(nonManager);
-        vm.expectRevert("caller not manager");
+        vm.expectRevert("not authorized");
         auth.setManager(solver1);
     }
 

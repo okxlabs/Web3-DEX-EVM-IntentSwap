@@ -2,9 +2,13 @@
 pragma solidity 0.8.17;
 
 import "./interfaces/Authentication.sol";
+import "./libraries/EIP1967.sol";
+import "./mixins/Initializable.sol";
+import "./mixins/StorageAccessible.sol";
 
 /// @title Access Control Contract
-contract AllowListAuthentication is Authentication {
+/// @author Gnosis Developers
+contract AllowListAuthentication is Authentication, Initializable, StorageAccessible {
     /// @dev The address of the manager that has permissions to add and remove
     /// solvers.
     address public manager;
@@ -22,7 +26,16 @@ contract AllowListAuthentication is Authentication {
     /// @dev Event emitted when a solver gets removed.
     event SolverRemoved(address solver);
 
-    constructor(address manager_) {
+    /// @dev Initialize the manager to a value.
+    ///
+    /// This method is a contract initializer that is called exactly once after
+    /// creation. An initializer is used instead of a constructor so that this
+    /// contract can be used behind a proxy.
+    ///
+    /// This initializer is idempotent.
+    ///
+    /// @param manager_ The manager to initialize the contract with.
+    function initializeManager(address manager_) external initializer {
         manager = manager_;
         emit ManagerChanged(manager_, address(0));
     }
@@ -34,10 +47,24 @@ contract AllowListAuthentication is Authentication {
         _;
     }
 
+    /// @dev Modifier that ensures method can be either called by the contract
+    /// manager or the proxy owner.
+    ///
+    /// This modifier assumes that the proxy uses an EIP-1967 compliant storage
+    /// slot for the admin.
+    modifier onlyManagerOrOwner() {
+        require(manager == msg.sender || EIP1967.getAdmin() == msg.sender, "not authorized");
+        _;
+    }
+
     /// @dev Set the manager for this contract.
     ///
+    /// This method can be called by the current manager (if they want to to
+    /// reliquish the role and give it to another address) or the contract
+    /// owner (i.e. the proxy admin).
+    ///
     /// @param manager_ The new contract manager address.
-    function setManager(address manager_) external onlyManager {
+    function setManager(address manager_) external onlyManagerOrOwner {
         address oldManager = manager;
         manager = manager_;
         emit ManagerChanged(manager_, oldManager);
@@ -45,6 +72,8 @@ contract AllowListAuthentication is Authentication {
 
     /// @dev Add an address to the set of allowed solvers. This method can only
     /// be called by the contract manager.
+    ///
+    /// This function is idempotent.
     ///
     /// @param solver The solver address to add.
     function addSolver(address solver) external onlyManager {
@@ -54,6 +83,8 @@ contract AllowListAuthentication is Authentication {
 
     /// @dev Removes an address to the set of allowed solvers. This method can
     /// only be called by the contract manager.
+    ///
+    /// This function is idempotent.
     ///
     /// @param solver The solver address to remove.
     function removeSolver(address solver) external onlyManager {
