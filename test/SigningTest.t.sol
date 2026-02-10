@@ -5,7 +5,6 @@ import "forge-std/Test.sol";
 import "../src/Settlement.sol";
 import "../src/libraries/OrderLib.sol";
 import "./mocks/MockERC20.sol";
-import "./mocks/MockAuthentication.sol";
 import "./mocks/MockTokenApproveProxy.sol";
 
 /// @title Signing Tests
@@ -17,7 +16,6 @@ contract SigningTest is Test {
     Settlement public settlement;
     MockERC20 public tokenA;
     MockERC20 public tokenB;
-    MockAuthentication public auth;
     MockTokenApproveProxy public proxy;
 
     uint256 public constant TRADER_PRIVATE_KEY = 0xA11CE;
@@ -30,11 +28,10 @@ contract SigningTest is Test {
 
         tokenA = new MockERC20("Token A", "TKNA", 18);
         tokenB = new MockERC20("Token B", "TKNB", 18);
-        auth = new MockAuthentication();
         proxy = new MockTokenApproveProxy();
 
-        settlement = new Settlement(auth, address(proxy));
-        auth.addSolver(address(this));
+        settlement = new Settlement(address(proxy));
+        settlement.addSolver(address(this));
     }
 
     // ============ setPreSignature Tests ============
@@ -140,7 +137,7 @@ contract SigningTest is Test {
         bytes32 separator1 = settlement.domainSeparator();
 
         // Deploy another settlement on different address (simulates different chain)
-        Settlement settlement2 = new Settlement(auth, address(proxy));
+        Settlement settlement2 = new Settlement(address(proxy));
         bytes32 separator2 = settlement2.domainSeparator();
 
         // Different contract addresses = different domain separators

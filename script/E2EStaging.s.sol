@@ -40,7 +40,6 @@ contract E2EStaging is Script {
 
     struct Deployments {
         address approveProxy;
-        address auth;
         address settlement;
         address solver;
         address tokenApprove;
@@ -60,7 +59,6 @@ contract E2EStaging is Script {
         // Load deployment addresses
         string memory json = vm.readFile("deployments/eth_stg.json");
         deploy.approveProxy = json.readAddress(".approveProxy");
-        deploy.auth = json.readAddress(".auth");
         deploy.settlement = json.readAddress(".settlement");
         deploy.solver = json.readAddress(".solver");
         deploy.tokenApprove = json.readAddress(".tokenApprove");

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 pragma solidity 0.8.17;
 
-import "./interfaces/Authentication.sol";
 import "./interfaces/IERC20.sol";
 import "./libraries/InteractionLib.sol";
 import "./libraries/OrderLib.sol";
@@ -13,6 +12,7 @@ import "./libraries/SettlementTypes.sol";
 import "./mixins/Signing.sol";
 import "./mixins/ReentrancyGuard.sol";
 import "./mixins/StorageAccessible.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
 
 interface ITokenApproveProxy {
     function claimTokens(address token, address who, address dest, uint256 amount) external;
@@ -25,7 +25,7 @@ interface ITokenApproveProxy {
 ///   - _computeXxx(): Pure computation, no side effects except filledAmount
 ///   - _executeXxx(): Execution only, performs actual transfers
 ///   - _buildXxx(): Array construction helpers
-contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
+contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     using OrderLib for bytes;
     using SafeMath for uint256;
 
@@ -34,9 +34,16 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     /// @dev Use FeeLib.COMMISSION_DENOM for consistency - kept here for local gas optimization
     uint256 private constant COMMISSION_DENOM = 1e9;
 
+    // ============ Access Control ============
+
+    /// @dev Manager address with permissions to add/remove solvers. Owner can change manager.
+    address public manager;
+
+    /// @dev Allowed solvers mapping.
+    mapping(address => bool) private solvers;
+
     // ============ Immutables ============
 
-    Authentication public immutable authenticator;
     address public immutable tokenApproveProxy;
 
     // ============ State ============
@@ -57,6 +64,10 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
     event Interaction(address indexed target, uint256 value, bytes4 selector);
     event Settlement(address indexed solver, uint256 indexed settleId);
     event OrderInvalidated(address indexed owner, bytes orderUid);
+
+    event ManagerChanged(address newManager, address oldManager);
+    event SolverAdded(address solver);
+    event SolverRemoved(address solver);
 
     event CommissionFeePaid(
         bytes orderUID,
@@ -90,15 +101,16 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
     // ============ Constructor ============
 
-    constructor(Authentication authenticator_, address tokenApproveProxy_) {
-        authenticator = authenticator_;
+    constructor(address tokenApproveProxy_) Ownable() {
         tokenApproveProxy = tokenApproveProxy_;
+        manager = msg.sender;
+        emit ManagerChanged(manager, address(0));
     }
 
     // ============ Modifiers ============
 
     modifier onlySolver() {
-        require(authenticator.isSolver(msg.sender), "not a solver");
+        require(solvers[msg.sender], "not a solver");
         _;
     }
 
@@ -107,9 +119,45 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         _;
     }
 
+    modifier onlyManager() {
+        require(manager == msg.sender, "caller not manager");
+        _;
+    }
+
+    modifier onlyManagerOrOwner() {
+        require(manager == msg.sender || owner() == msg.sender, "not authorized");
+        _;
+    }
+
     // ============ External Functions ============
 
     receive() external payable {}
+
+    /// @notice Returns whether an address is an authorized solver.
+    function isSolver(address prospectiveSolver) external view returns (bool) {
+        return solvers[prospectiveSolver];
+    }
+
+    /// @notice Set the manager for this contract.
+    function setManager(address manager_) external onlyManagerOrOwner {
+        address oldManager = manager;
+        manager = manager_;
+        emit ManagerChanged(manager_, oldManager);
+    }
+
+    /// @notice Add an address to the set of allowed solvers.
+    /// @dev Idempotent.
+    function addSolver(address solver) external onlyManager {
+        solvers[solver] = true;
+        emit SolverAdded(solver);
+    }
+
+    /// @notice Remove an address from the set of allowed solvers.
+    /// @dev Idempotent.
+    function removeSolver(address solver) external onlyManager {
+        solvers[solver] = false;
+        emit SolverRemoved(solver);
+    }
 
     /// @notice Main settlement entry point.
     /// @dev Orchestrates the settlement flow in distinct phases.

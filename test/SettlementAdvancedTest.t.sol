@@ -9,7 +9,6 @@ import "../src/libraries/InteractionLib.sol";
 import "../src/libraries/FeeLib.sol";
 import "../src/libraries/SettlementTypes.sol";
 import "./mocks/MockERC20.sol";
-import "./mocks/MockAuthentication.sol";
 import "./mocks/MockTokenApproveProxy.sol";
 
 /// @title Settlement Advanced Test Suite
@@ -39,7 +38,6 @@ contract SettlementAdvancedTest is Test {
     // ============ Contracts ============
 
     Settlement public settlement;
-    MockAuthentication public auth;
     MockTokenApproveProxy public approveProxy;
     MockERC20 public tokenA;
     MockERC20 public tokenB;
@@ -51,10 +49,9 @@ contract SettlementAdvancedTest is Test {
         trader1 = vm.addr(trader1PrivateKey);
         trader2 = vm.addr(trader2PrivateKey);
 
-        auth = new MockAuthentication();
         approveProxy = new MockTokenApproveProxy();
-        settlement = new Settlement(auth, address(approveProxy));
-        auth.addSolver(solver);
+        settlement = new Settlement(address(approveProxy));
+        settlement.addSolver(solver);
 
         tokenA = new MockERC20("Token A", "TKA", 18);
         tokenB = new MockERC20("Token B", "TKB", 18);

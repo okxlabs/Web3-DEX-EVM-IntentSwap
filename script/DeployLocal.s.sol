@@ -5,7 +5,6 @@ import "forge-std/Script.sol";
 import "forge-std/StdJson.sol";
 
 import "../src/Settlement.sol";
-import "../test/mocks/MockAuthentication.sol";
 import "../test/mocks/MockTokenApproveProxy.sol";
 import "../test/mocks/MockERC20.sol";
 
@@ -21,14 +20,13 @@ contract DeployLocal is Script {
         vm.startBroadcast(deployerPk);
 
         // Mocks
-        MockAuthentication auth = new MockAuthentication();
         MockTokenApproveProxy approveProxy = new MockTokenApproveProxy();
 
         // Core
-        Settlement settlement = new Settlement(auth, address(approveProxy));
+        Settlement settlement = new Settlement(address(approveProxy));
 
         // Allow solver to call settle()
-        auth.addSolver(solver);
+        settlement.addSolver(solver);
 
         // Tokens
         MockERC20 tokenA = new MockERC20("Token A", "TKA", 18);
@@ -48,7 +46,6 @@ contract DeployLocal is Script {
         string memory outPath = vm.envOr("DEPLOY_OUT", string("deployments/anvil.json"));
         // Foundry's JSON serialization uses an object key, not a prior JSON string.
         string memory obj = "anvil";
-        vm.serializeAddress(obj, "auth", address(auth));
         vm.serializeAddress(obj, "approveProxy", address(approveProxy));
         vm.serializeAddress(obj, "settlement", address(settlement));
         vm.serializeAddress(obj, "tokenA", address(tokenA));
@@ -60,7 +57,6 @@ contract DeployLocal is Script {
         vm.writeJson(json, outPath);
 
         console2.log("Deployed (anvil):");
-        console2.log("  auth           ", address(auth));
         console2.log("  approveProxy   ", address(approveProxy));
         console2.log("  settlement     ", address(settlement));
         console2.log("  tokenA         ", address(tokenA));

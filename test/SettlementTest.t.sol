@@ -9,7 +9,6 @@ import "../src/libraries/InteractionLib.sol";
 import "../src/libraries/FeeLib.sol";
 import "../src/libraries/SettlementTypes.sol";
 import "./mocks/MockERC20.sol";
-import "./mocks/MockAuthentication.sol";
 import "./mocks/MockTokenApproveProxy.sol";
 
 /// @title Settlement Test Suite
@@ -38,7 +37,6 @@ contract SettlementTest is Test {
     // ============ Contracts ============
 
     Settlement public settlement;
-    MockAuthentication public auth;
     MockTokenApproveProxy public approveProxy;
     MockERC20 public tokenA;
     MockERC20 public tokenB;
@@ -47,14 +45,13 @@ contract SettlementTest is Test {
 
     function setUp() public {
         // Deploy mocks
-        auth = new MockAuthentication();
         approveProxy = new MockTokenApproveProxy();
 
         // Deploy settlement
-        settlement = new Settlement(auth, address(approveProxy));
+        settlement = new Settlement(address(approveProxy));
 
         // Setup solver
-        auth.addSolver(solver);
+        settlement.addSolver(solver);
 
         // Deploy tokens
         tokenA = new MockERC20("Token A", "TKA", 18);

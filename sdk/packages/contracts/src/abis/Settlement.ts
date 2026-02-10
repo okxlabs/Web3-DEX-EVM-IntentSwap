@@ -8,7 +8,6 @@ export const SETTLEMENT_ABI = [
   {
     type: 'constructor',
     inputs: [
-      { name: 'authenticator_', type: 'address', internalType: 'contract Authentication' },
       { name: 'tokenApproveProxy_', type: 'address', internalType: 'address' },
     ],
     stateMutability: 'nonpayable',
@@ -18,13 +17,6 @@ export const SETTLEMENT_ABI = [
   { type: 'receive', stateMutability: 'payable' },
 
   // State variables (getters)
-  {
-    type: 'function',
-    name: 'authenticator',
-    inputs: [],
-    outputs: [{ name: '', type: 'address', internalType: 'contract Authentication' }],
-    stateMutability: 'view',
-  },
   {
     type: 'function',
     name: 'tokenApproveProxy',
