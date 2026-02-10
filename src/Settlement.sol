@@ -36,9 +36,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
     // ============ Access Control ============
 
-    /// @dev Manager address with permissions to add/remove solvers. Owner can change manager.
-    address public manager;
-
     /// @dev Allowed solvers mapping.
     mapping(address => bool) private solvers;
 
@@ -65,7 +62,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     event Settlement(address indexed solver, uint256 indexed settleId);
     event OrderInvalidated(address indexed owner, bytes orderUid);
 
-    event ManagerChanged(address newManager, address oldManager);
     event SolverAdded(address solver);
     event SolverRemoved(address solver);
 
@@ -103,8 +99,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
     constructor(address tokenApproveProxy_) Ownable() {
         tokenApproveProxy = tokenApproveProxy_;
-        manager = msg.sender;
-        emit ManagerChanged(manager, address(0));
     }
 
     // ============ Modifiers ============
@@ -119,16 +113,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         _;
     }
 
-    modifier onlyManager() {
-        require(manager == msg.sender, "caller not manager");
-        _;
-    }
-
-    modifier onlyManagerOrOwner() {
-        require(manager == msg.sender || owner() == msg.sender, "not authorized");
-        _;
-    }
-
     // ============ External Functions ============
 
     receive() external payable {}
@@ -138,23 +122,16 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         return solvers[prospectiveSolver];
     }
 
-    /// @notice Set the manager for this contract.
-    function setManager(address manager_) external onlyManagerOrOwner {
-        address oldManager = manager;
-        manager = manager_;
-        emit ManagerChanged(manager_, oldManager);
-    }
-
     /// @notice Add an address to the set of allowed solvers.
     /// @dev Idempotent.
-    function addSolver(address solver) external onlyManager {
+    function addSolver(address solver) external onlyOwner {
         solvers[solver] = true;
         emit SolverAdded(solver);
     }
 
     /// @notice Remove an address from the set of allowed solvers.
     /// @dev Idempotent.
-    function removeSolver(address solver) external onlyManager {
+    function removeSolver(address solver) external onlyOwner {
         solvers[solver] = false;
         emit SolverRemoved(solver);
     }
