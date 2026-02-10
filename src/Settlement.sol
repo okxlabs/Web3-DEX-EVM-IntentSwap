@@ -31,9 +31,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
     // ============ Constants ============
 
-    /// @dev Use FeeLib.COMMISSION_DENOM for consistency - kept here for local gas optimization
-    uint256 private constant COMMISSION_DENOM = 1e9;
-
     // ============ Access Control ============
 
     /// @dev Allowed solvers mapping.
@@ -458,9 +455,14 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
     function _initTransferBuilder(uint256 tradeCount) private pure returns (SettlementTypes.TransferBuilder memory b) {
         b.inTransfers = new TransferLib.Data[](tradeCount);
-        b.outTransfers = new TransferLib.Data[](tradeCount * 5);
-        b.tocFromTransfers = new SettlementTypes.ToCFromTokenFeeTransfer[](tradeCount * 4);
-        b.tobFromTransfers = new SettlementTypes.ToBFromTokenFeeTransfer[](tradeCount * 4);
+        // Tight worst-case upper bounds (not "over-allocation"):
+        // - outTransfers per trade: 1 user payout + up to FeeLib.MAX_COMMISSION_ENTRIES toToken commissions + up to 1 toToken solver fee
+        // - fromToken fee transfers per trade (ToC/ToB arrays): up to FeeLib.MAX_COMMISSION_ENTRIES referral fees + up to 1 solver fee
+        b.outTransfers = new TransferLib.Data[](tradeCount * (1 + FeeLib.MAX_COMMISSION_ENTRIES + 1));
+        b.tocFromTransfers =
+            new SettlementTypes.ToCFromTokenFeeTransfer[](tradeCount * (FeeLib.MAX_COMMISSION_ENTRIES + 1));
+        b.tobFromTransfers =
+            new SettlementTypes.ToBFromTokenFeeTransfer[](tradeCount * (FeeLib.MAX_COMMISSION_ENTRIES + 1));
     }
 
     function _addInTransfer(SettlementTypes.TransferBuilder memory b, address account, IERC20 token, uint256 amount)
@@ -608,7 +610,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                 address(token) == TransferLib.BUY_ETH_ADDRESS ? address(this).balance : token.balanceOf(address(this));
             if (surplus == 0) continue;
 
-            uint256 trimTotal = (surplus * surplusInfo.feePercent) / COMMISSION_DENOM;
+            uint256 trimTotal = (surplus * surplusInfo.feePercent) / FeeLib.COMMISSION_DENOM;
             uint256 userTotal = surplus - trimTotal;
             if (trimTotal > 0 && surplusInfo.trimReceiver != address(0)) {
                 TransferLib.safeTransfer(token, surplusInfo.trimReceiver, trimTotal);

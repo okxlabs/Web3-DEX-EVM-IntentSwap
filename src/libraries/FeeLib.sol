@@ -10,6 +10,7 @@ import "./TradeLib.sol";
 library FeeLib {
     uint256 internal constant COMMISSION_DENOM = 1e9;
     uint256 internal constant COMMISSION_MAX_TOTAL_PERCENT = 30_000_000; // 3% in 1e9 precision
+    uint256 internal constant MAX_COMMISSION_ENTRIES = 3;
 
     // Flag bit masks (shared with offchain components)
     uint256 internal constant FROM_TOKEN_COMMISSION = 1 << 255;
@@ -26,14 +27,14 @@ library FeeLib {
     }
 
     /// @notice Validates commission config and computes fromToken fees in one pass.
-    /// @dev Enforces: max 3 entries, total <= 3%, consistent direction/fund-flow.
+    /// @dev Enforces: max MAX_COMMISSION_ENTRIES entries, total <= 3%, consistent direction/fund-flow.
     /// @return result Fee computation result.
     function validateAndComputeFromFees(
         OrderLib.CommissionInfo[] memory infos,
         TradeLib.SolverFeeInfo calldata solverFeeInfo,
         uint256 fromGross
     ) internal pure returns (FromFeeResult memory result) {
-        require(infos.length <= 3, "too many commission infos");
+        require(infos.length <= MAX_COMMISSION_ENTRIES, "too many commission infos");
 
         uint256 totalPercent;
         bool seenFrom;
