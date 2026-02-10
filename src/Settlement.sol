@@ -266,10 +266,14 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         emit OrderInvalidated(owner, orderUid);
     }
 
+    /// @dev Clears filledAmount storage for expired orders to reclaim gas refunds.
+    /// @notice Only callable via self-call in post-settlement interactions (Phase 9).
     function freeFilledAmountStorage(bytes[] calldata orderUids) external onlyInteraction {
         _freeOrderStorage(filledAmount, orderUids);
     }
 
+    /// @dev Clears preSignature storage for expired orders to reclaim gas refunds.
+    /// @notice Same restrictions and safety guarantees as freeFilledAmountStorage.
     function freePreSignatureStorage(bytes[] calldata orderUids) external onlyInteraction {
         _freeOrderStorage(preSignature, orderUids);
     }
@@ -457,7 +461,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
     function _initTransferBuilder(uint256 tradeCount) private pure returns (SettlementTypes.TransferBuilder memory b) {
         b.inTransfers = new TransferLib.Data[](tradeCount);
-        // Tight worst-case upper bounds (not "over-allocation"):
         // - outTransfers per trade: 1 user payout + up to FeeLib.MAX_COMMISSION_ENTRIES toToken commissions + up to 1 toToken solver fee
         // - fromToken fee transfers per trade (ToC/ToB arrays): up to FeeLib.MAX_COMMISSION_ENTRIES referral fees + up to 1 solver fee
         b.outTransfers = new TransferLib.Data[](tradeCount * (1 + FeeLib.MAX_COMMISSION_ENTRIES + 1));
@@ -551,7 +554,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         }
     }
 
-    /// @dev Executes interaction calls.
+    /// @dev Executes pre-swap and mid-swap interaction calls.
     function _executeInteractions(InteractionLib.Data[] calldata interactions) private {
         for (uint256 i = 0; i < interactions.length; ++i) {
             InteractionLib.Data calldata ix = interactions[i];
@@ -562,7 +565,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         }
     }
 
-    /// @dev Post-settlement interactions are restricted to self-calls only (e.g. storage cleanup).
+    /// @dev Post-settlement interactions are restricted to self-calls only.
+    /// @notice Used exclusively for storage cleanup.
     function _executePostInteractions(InteractionLib.Data[] calldata interactions) private {
         for (uint256 i = 0; i < interactions.length; ++i) {
             InteractionLib.Data calldata ix = interactions[i];
@@ -649,8 +653,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         require(address(token) != TransferLib.BUY_ETH_ADDRESS, "cannot transfer native ETH");
     }
 
-    /// @dev Safe ERC20 transfer that handles non-standard tokens (e.g., USDT).
-    /// @notice Some tokens don't return bool on transfer, this handles both cases.
     function _emitSolverFee(bytes memory uid, IERC20 token, TradeLib.SolverFeeInfo calldata info, uint256 amount)
         private
     {
