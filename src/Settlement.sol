@@ -95,6 +95,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     // ============ Constructor ============
 
     constructor(address tokenApproveProxy_) Ownable() {
+        require(tokenApproveProxy_ != address(0), "zero proxy");
         tokenApproveProxy = tokenApproveProxy_;
     }
 
