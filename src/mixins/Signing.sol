@@ -174,6 +174,10 @@ abstract contract Signing {
             v := shr(248, calldataload(add(encodedSignature.offset, 64)))
         }
 
+        require(
+            uint256(s) <= 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0,
+            "invalid signature s value"
+        );
         signer = ecrecover(message, v, r, s);
         require(signer != address(0), "invalid ecdsa signature");
     }

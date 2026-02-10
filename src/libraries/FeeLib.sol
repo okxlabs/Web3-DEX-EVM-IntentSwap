@@ -51,6 +51,9 @@ library FeeLib {
             bool isToB = (info.flag & IS_TO_B) != 0;
 
             require(!(isFrom && isTo) && (isFrom || isTo), "invalid commission direction");
+            if (info.feePercent > 0) {
+                require(info.referAddress != address(0), "zero fee recipient");
+            }
 
             // Only track direction/fund-flow when feePercent > 0
             if (info.feePercent > 0) {
@@ -81,6 +84,7 @@ library FeeLib {
             && (solverFeeInfo.flag & FROM_TOKEN_COMMISSION) == 0;
 
         if (solverFeeInfo.feePercent > 0) {
+            require(solverFeeInfo.solverAddr != address(0), "zero solver addr");
             require(!(result.solverIsFrom && result.solverIsTo), "invalid solver fee direction");
             if (totalPercent > 0) {
                 require(
