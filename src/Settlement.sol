@@ -518,7 +518,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         for (uint256 i = 0; i < transfers.length; i++) {
             TransferLib.Data memory t = transfers[i];
             if (t.amount == 0) continue;
-            _requireNotNativeETH(t.token);
             TransferLib.safeTransfer(t.token, t.account, t.amount);
         }
     }
