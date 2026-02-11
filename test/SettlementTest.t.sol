@@ -385,10 +385,13 @@ contract SettlementTest is Test {
     // SURPLUS DISTRIBUTION TESTS
     // ============================================================================
 
-    /// @notice Test surplus distribution to users
+    /// @notice Test surplus distribution to users with trimReceiver fee
     function test_settle_surplusDistribution() public {
         // Arrange: Settlement has extra tokenB (surplus)
-        tokenB.mint(address(settlement), 10 ether); // Extra surplus
+        // Settlement already has 2000 ether tokenB from setUp.
+        // Trade payout = 100 ether, so surplus = 2000 - 100 = 1900 ether.
+        // We add 10 ether more to make surplus = 1910 ether.
+        tokenB.mint(address(settlement), 10 ether);
 
         IERC20[] memory tokens = new IERC20[](2);
         tokens[0] = IERC20(address(tokenA));
@@ -413,12 +416,26 @@ contract SettlementTest is Test {
             flag: 0
         });
 
+        uint256 trimReceiverBefore = tokenB.balanceOf(trimReceiver);
+        uint256 trader1Before = tokenB.balanceOf(trader1);
+
         // Act
         vm.prank(solver);
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
 
-        // Assert: After payout (100 ether), remaining surplus (should be ~10 ether from mint) is distributed
-        // Note: The actual surplus depends on what's left after payout
+        // Assert: surplus = 2010 - 100 = 1910 ether (total tokenB - user payout base)
+        // trimTotal = 1910 * 10% = 191 ether
+        // But trimCap = 100 * 0.98% = 0.98 ether (toGross=100 for the trade)
+        // Since trimTotal (191) > trimCap (0.98), cap applies: trimTotal = 0.98 ether
+        uint256 expectedTrimCap = (100 ether * 9_800_000) / 1e9; // 0.98 ether
+        uint256 trimReceiverReceived = tokenB.balanceOf(trimReceiver) - trimReceiverBefore;
+
+        assertEq(trimReceiverReceived, expectedTrimCap, "trimReceiver should receive capped fee (0.98%)");
+        // User receives base payout (100) + surplus - trimFee
+        uint256 trader1Received = tokenB.balanceOf(trader1) - trader1Before;
+        assertEq(trader1Received, 100 ether + 1910 ether - expectedTrimCap, "trader should receive payout + surplus - fee");
+        // Settlement should be drained
+        assertEq(tokenB.balanceOf(address(settlement)), 0, "settlement should have no tokenB left");
     }
 
     // ============================================================================
@@ -483,7 +500,7 @@ contract SettlementTest is Test {
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
     }
 
-    /// @notice Test surplus fee percent validation
+    /// @notice Test surplus fee percent validation (>50% should revert)
     function test_settle_revertIfInvalidSurplusFeePercent() public {
         IERC20[] memory tokens = new IERC20[](2);
         tokens[0] = IERC20(address(tokenA));
@@ -500,10 +517,10 @@ contract SettlementTest is Test {
         interactions[1] = new InteractionLib.Data[](0);
         interactions[2] = new InteractionLib.Data[](0);
 
-        // Invalid: > 50%
+        // Invalid: > 50% (with valid trimReceiver to isolate the percent check)
         SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
             feePercent: 6e8, // 60% - exceeds 50% limit
-            trimReceiver: address(0),
+            trimReceiver: trimReceiver,
             flag: 0
         });
 
