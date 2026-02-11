@@ -368,6 +368,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         require(data.fromTokenAmount > 0, "zero fromTokenAmount");
         fromPrice = clearingPrices[trade.fromTokenIndex];
         toPrice = clearingPrices[trade.toTokenIndex];
+        require(fromPrice > 0 && toPrice > 0, "zero clearing price");
         require(data.fromTokenAmount.mul(fromPrice) >= data.toTokenAmount.mul(toPrice), "limit price not respected");
         if (data.partiallyFillable) {
             require(trade.executedAmount > 0, "zero executedAmount");
