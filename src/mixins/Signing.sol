@@ -41,16 +41,15 @@ abstract contract Signing {
     /// @dev Marker value indicating an order is pre-signed.
     uint256 private constant PRE_SIGNED = uint256(keccak256("Signing.Scheme.PreSign"));
 
-    /// @dev Cached chain id used for domain separator replay protection.
-    ///
-    /// CoW Protocol's reference implementation caches the domain separator for
-    /// gas efficiency, which makes signatures replayable on forks that change
-    /// chainId (for example, ETHPOW forking mainnet). We keep gas efficiency by
-    /// caching the value for the deployment chain, but recompute dynamically if
-    /// `block.chainid` differs.
+    /// @dev Cached chain id used for domain separator.
     uint256 private immutable CACHED_CHAIN_ID;
 
     /// @dev Cached domain separator for the deployment chain.
+    /// The domain separator used for signing orders that gets mixed in
+    /// making signatures for different domains incompatible. This domain
+    /// separator is computed following the EIP-712 standard and has replay
+    /// protection mixed in so that signed orders are only valid for specific
+    /// contracts.
     bytes32 private immutable CACHED_DOMAIN_SEPARATOR;
 
     /// @dev Storage indicating whether or not an order has been signed by a
@@ -71,7 +70,7 @@ abstract contract Signing {
         }
 
         CACHED_CHAIN_ID = chainId;
-        CACHED_DOMAIN_SEPARATOR = _domainSeparator(chainId, address(this));
+        CACHED_DOMAIN_SEPARATOR = _computeDomainSeparator(chainId);
     }
 
     /// @notice Returns the EIP-712 domain separator used for signing orders.
@@ -80,11 +79,11 @@ abstract contract Signing {
         if (block.chainid == CACHED_CHAIN_ID) {
             return CACHED_DOMAIN_SEPARATOR;
         }
-        return _domainSeparator(block.chainid, address(this));
+        return _computeDomainSeparator(block.chainid);
     }
 
-    function _domainSeparator(uint256 chainId, address verifyingContract) private pure returns (bytes32) {
-        return keccak256(abi.encode(DOMAIN_TYPE_HASH, DOMAIN_NAME, DOMAIN_VERSION, chainId, verifyingContract));
+    function _computeDomainSeparator(uint256 chainId) private view returns (bytes32) {
+        return keccak256(abi.encode(DOMAIN_TYPE_HASH, DOMAIN_NAME, DOMAIN_VERSION, chainId, address(this)));
     }
 
     /// @dev Sets a presignature for the specified order UID.
