@@ -612,16 +612,11 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
             uint256 payIdx = tradeInfos[i].payoutIndex;
             IERC20 token = outTransfers[payIdx].token;
 
-            // Record this toToken
-            toTokens[toTokenCount++] = token;
-
             uint256 sumBase = 0;
-            uint256 sumToGross = 0;
             while (i < n) {
                 uint256 idx = tradeInfos[i].payoutIndex;
                 if (address(outTransfers[idx].token) != address(token)) break;
                 sumBase += outTransfers[idx].amount;
-                sumToGross += tradeInfos[i].toGross;
                 i++;
             }
 
@@ -630,30 +625,34 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                 address(token) == TransferLib.BUY_ETH_ADDRESS ? address(this).balance : token.balanceOf(address(this));
             if (surplus == 0) continue;
 
-            uint256 trimTotal = (surplus * surplusInfo.feePercent) / FeeLib.COMMISSION_DENOM;
-            // Additional cap: fee cannot exceed 0.98% of the token's total traded volume (toGross) in this batch.
-            uint256 trimCap = (sumToGross * QUOTE_IMPROVEMENT_FEE_CAP_PERCENT) / FeeLib.COMMISSION_DENOM;
-            if (trimTotal > trimCap) trimTotal = trimCap;
-            uint256 userTotal = surplus - trimTotal;
+            toTokens[toTokenCount++] = token;
+            uint256 trimTotal = 0;
+            uint256 distributedSurplus = 0;
+            uint256 lastIdx = i - 1;
+            for (uint256 j = start; j <= lastIdx; j++) {
+                uint256 idx = tradeInfos[j].payoutIndex;
+                uint256 base = outTransfers[idx].amount;
+                uint256 orderSurplus = (j == lastIdx) ? (surplus - distributedSurplus) : (surplus * base) / sumBase;
+                if (orderSurplus == 0) continue;
+                distributedSurplus += orderSurplus;
+
+                uint256 orderTrim = (orderSurplus * surplusInfo.feePercent) / FeeLib.COMMISSION_DENOM;
+                uint256 orderCap = (tradeInfos[j].toGross * QUOTE_IMPROVEMENT_FEE_CAP_PERCENT) / FeeLib.COMMISSION_DENOM;
+                if (orderTrim > orderCap) orderTrim = orderCap;
+                trimTotal += orderTrim;
+
+                uint256 userShare = orderSurplus - orderTrim;
+                if (userShare == 0) continue;
+                bonuses[idx] += userShare;
+                TransferLib.safeTransfer(token, outTransfers[idx].account, userShare);
+                emit SurplusFeeUserPaid(tradeInfos[j].orderUid, address(token), outTransfers[idx].account, userShare);
+            }
+
             if (trimTotal > 0) {
                 TransferLib.safeTransfer(token, surplusInfo.trimReceiver, trimTotal);
                 emit SurplusFeePaid(
                     address(token), surplusInfo.trimReceiver, surplusInfo.feePercent, trimTotal, surplusInfo.flag
                 );
-            }
-
-            if (userTotal == 0) continue;
-            uint256 distributed = 0;
-            uint256 lastIdx = i - 1;
-            for (uint256 j = start; j <= lastIdx; j++) {
-                uint256 idx = tradeInfos[j].payoutIndex;
-                uint256 base = outTransfers[idx].amount;
-                uint256 userShare = (j == lastIdx) ? (userTotal - distributed) : (userTotal * base) / sumBase;
-                if (userShare == 0) continue;
-                distributed += userShare;
-                bonuses[idx] += userShare;
-                TransferLib.safeTransfer(token, outTransfers[idx].account, userShare);
-                emit SurplusFeeUserPaid(tradeInfos[j].orderUid, address(token), outTransfers[idx].account, userShare);
             }
         }
         assembly {

@@ -1056,6 +1056,85 @@ contract SettlementAdvancedTest is Test {
         assertEq(tokenB.balanceOf(address(settlement)), 0, "settlement should be drained");
     }
 
+    /// @notice Test surplus cap is applied per order (not per batch)
+    /// @dev Constructs two trades with the same toToken:
+    /// - trade1: toGross=100, base payout=100 (no toToken fees)
+    /// - trade2: toGross=10000, base payout=100 (99% toToken solver fee)
+    /// Fund settlement so that token surplus after payouts is exactly 100.
+    ///
+    /// Old (batch-cap) behavior: uncapped trim = 100 * 50% = 50, and total cap = 10100 * 0.98% = 98.98 => no cap.
+    /// New (per-order cap) behavior:
+    /// - allocate surplus pro-rata by base: 50 / 50
+    /// - trade1 fee capped at 100 * 0.98% = 0.98
+    /// - trade2 fee uncapped at 50 * 50% = 25
+    /// => total trim = 25.98 (less than 50)
+    function test_settle_surplusTrimCapIsPerOrderNotBatch() public {
+        // Use a fresh buy token to avoid interference with default balances.
+        MockERC20 freshTokenB = new MockERC20("Fresh B", "FTB", 18);
+
+        IERC20[] memory tokens = new IERC20[](2);
+        tokens[0] = IERC20(address(tokenA));
+        tokens[1] = IERC20(address(freshTokenB));
+
+        uint256[] memory prices = new uint256[](2);
+        prices[0] = 1 ether;
+        prices[1] = 1 ether;
+
+        // Fund settlement:
+        // Total toGross across trades = 100 + 10000 = 10100.
+        // Leave a surplus of exactly 100 after executing all payouts (including solver fee).
+        freshTokenB.mint(address(settlement), 10_200 ether);
+
+        TradeLib.Data[] memory trades = new TradeLib.Data[](2);
+        trades[0] = _createTradeWithCustomBuyToken(trader1PrivateKey, 0, 1, 100 ether, 100 ether, freshTokenB);
+        // Very loose limit price so that user payout can be as low as 100 even with huge toGross.
+        trades[1] = _createTradeWithCustomBuyToken(trader2PrivateKey, 0, 1, 10_000 ether, 100 ether, freshTokenB);
+
+        // Make trade2 pay a 99% solver fee on toToken (reduces base payout from 10,000 to 100).
+        trades[1].solverFeeInfo = TradeLib.SolverFeeInfo({
+            feePercent: 990_000_000, // 99%
+            solverAddr: solver,
+            flag: FeeLib.TO_TOKEN_COMMISSION
+        });
+
+        InteractionLib.Data[][3] memory interactions;
+        interactions[0] = new InteractionLib.Data[](0);
+        interactions[1] = new InteractionLib.Data[](0);
+        interactions[2] = new InteractionLib.Data[](0);
+
+        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
+            feePercent: 500_000_000, // 50%
+            trimReceiver: trimReceiver,
+            flag: 0
+        });
+
+        uint256 trimBefore = freshTokenB.balanceOf(trimReceiver);
+        uint256 trader1Before = freshTokenB.balanceOf(trader1);
+        uint256 trader2Before = freshTokenB.balanceOf(trader2);
+
+        vm.prank(solver);
+        settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
+
+        uint256 trimReceived = freshTokenB.balanceOf(trimReceiver) - trimBefore;
+        uint256 trader1Received = freshTokenB.balanceOf(trader1) - trader1Before;
+        uint256 trader2Received = freshTokenB.balanceOf(trader2) - trader2Before;
+
+        // Per-order caps:
+        uint256 cap1 = (100 ether * 9_800_000) / 1e9; // 0.98
+        uint256 fee2 = (50 ether * 500_000_000) / 1e9; // 25
+        uint256 expectedTrim = cap1 + fee2; // 25.98
+        assertEq(trimReceived, expectedTrim, "trimReceiver should receive per-order capped fee");
+
+        // Surplus is 100. Allocated 50/50 by base payout. User shares:
+        // trader1: 100 payout + (50 - cap1)
+        // trader2: 100 payout + (50 - 25)
+        assertEq(trader1Received, 100 ether + 50 ether - cap1, "trader1 should receive payout + per-order surplus share");
+        assertEq(trader2Received, 100 ether + 25 ether, "trader2 should receive payout + per-order surplus share");
+
+        // Settlement drained
+        assertEq(freshTokenB.balanceOf(address(settlement)), 0, "settlement should be drained");
+    }
+
     // ============================================================================
     // CROSS-USER CONTAMINATION TESTS
     // ============================================================================
