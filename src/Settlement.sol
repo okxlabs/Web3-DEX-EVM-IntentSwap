@@ -148,6 +148,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         SettlementTypes.SurplusFeeInfo calldata surplusFeeInfo
     ) external nonReentrant onlySolver {
         require(surplusFeeInfo.feePercent <= 5e8, "invalid surplus fee percent");
+        require(surplusFeeInfo.feePercent == 0 || surplusFeeInfo.trimReceiver != address(0), "trimReceiver required");
         require(tokens.length == clearingPrices.length, "tokens/prices length mismatch");
 
         // Phase 1: Pre-swap interactions
@@ -628,7 +629,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
             uint256 trimCap = (sumToGross * QUOTE_IMPROVEMENT_FEE_CAP_PERCENT) / FeeLib.COMMISSION_DENOM;
             if (trimTotal > trimCap) trimTotal = trimCap;
             uint256 userTotal = surplus - trimTotal;
-            if (trimTotal > 0 && surplusInfo.trimReceiver != address(0)) {
+            if (trimTotal > 0) {
                 TransferLib.safeTransfer(token, surplusInfo.trimReceiver, trimTotal);
                 emit SurplusFeePaid(
                     address(token), surplusInfo.trimReceiver, surplusInfo.feePercent, trimTotal, surplusInfo.flag
