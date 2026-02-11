@@ -9,12 +9,12 @@ library OrderLib {
     /// @notice Key data structure (offchain + onchain shared semantics).
     /// - feePercent: commission rate in 1e9 precision (decimal 9). The total commission rate per
     ///   order is capped at 3% (see FeeLib.COMMISSION_MAX_TOTAL_PERCENT).
-    /// - referAddress: commission receiver address.
+    /// - referrerWalletAddress: commission receiver address.
     /// - flag: compact bitmask (direction + fund-flow + offchain labels). The contract enforces
     ///   direction/fund-flow consistency, while label bits are only parsed offchain.
     struct CommissionInfo {
         uint256 feePercent;
-        address referAddress;
+        address referrerWalletAddress;
         uint256 flag;
     }
 
@@ -23,11 +23,11 @@ library OrderLib {
         IERC20 fromTokenAddress;
         IERC20 toTokenAddress;
         address receiver;
-        uint256 fromAmount;
-        uint256 toAmount;
+        uint256 fromTokenAmount;
+        uint256 toTokenAmount;
         uint32 validTo;
         bytes32 appData;
-        bytes32 kind;
+        bytes32 swapMode;
         bool partiallyFillable;
         CommissionInfo[] commissionInfos;
     }
@@ -41,42 +41,43 @@ library OrderLib {
     ///         "address fromTokenAddress," +
     ///         "address toTokenAddress," +
     ///         "address receiver," +
-    ///         "uint256 fromAmount," +
-    ///         "uint256 toAmount," +
+    ///         "uint256 fromTokenAmount," +
+    ///         "uint256 toTokenAmount," +
     ///         "uint32 validTo," +
     ///         "bytes32 appData," +
-    ///         "bytes32 kind," +
+    ///         "bytes32 swapMode," +
     ///         "bool partiallyFillable," +
     ///         "CommissionInfo[] commissionInfos" +
     ///     ")" +
-    ///     "CommissionInfo(uint256 feePercent,address referAddress,uint256 flag)"
+    ///     "CommissionInfo(uint256 feePercent,address referrerWalletAddress,uint256 flag)"
     /// )
     /// ```
     bytes32 internal constant TYPE_HASH = keccak256(
-        "Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromAmount,uint256 toAmount,uint32 validTo,bytes32 appData,bytes32 kind,bool partiallyFillable,CommissionInfo[] commissionInfos)CommissionInfo(uint256 feePercent,address referAddress,uint256 flag)"
+        "Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromTokenAmount,uint256 toTokenAmount,uint32 validTo,bytes32 appData,bytes32 swapMode,bool partiallyFillable,CommissionInfo[] commissionInfos)CommissionInfo(uint256 feePercent,address referrerWalletAddress,uint256 flag)"
     );
 
     bytes32 internal constant COMMISSION_INFO_TYPE_HASH =
-        keccak256("CommissionInfo(uint256 feePercent,address referAddress,uint256 flag)");
+        keccak256("CommissionInfo(uint256 feePercent,address referrerWalletAddress,uint256 flag)");
 
-    /// @dev The marker value for an exactIn order for computing the order struct
-    /// hash. This allows the EIP-712 compatible wallets to display a
-    /// descriptive string for the order kind (instead of 0 or 1).
+    /// @dev The marker value for an exactIn swapMode for computing the order
+    /// struct hash. This allows EIP-712 compatible wallets to display a
+    /// descriptive string for the swapMode (instead of 0 or 1).
     ///
     /// This value is pre-computed from the following expression:
     /// ```
     /// keccak256("exactIn")
     /// ```
-    bytes32 internal constant KIND_EXACTIN = hex"39124995febcd74fadbdf9bbad44826dab79bc9478b4965fd0d2381c0d649b2c";
+    bytes32 internal constant SWAPMODE_EXACTIN =
+        hex"39124995febcd74fadbdf9bbad44826dab79bc9478b4965fd0d2381c0d649b2c";
 
-    /// @dev The OrderKind marker value for a buy order for computing the order
+    /// @dev The swapMode marker value for a buy order for computing the order
     /// struct hash.
     ///
     /// This value is pre-computed from the following expression:
     /// ```
     /// keccak256("buy")
     /// ```
-    bytes32 internal constant KIND_BUY = hex"6ed88e868af0a1983e3886d5f3e95a2fafbd6c3450bc229e27342283dc429ccc";
+    bytes32 internal constant SWAPMODE_BUY = hex"6ed88e868af0a1983e3886d5f3e95a2fafbd6c3450bc229e27342283dc429ccc";
 
     /// @dev The TokenBalance marker value for using direct ERC20 balances for
     /// computing the order struct hash.
@@ -140,11 +141,11 @@ library OrderLib {
                 address(order.fromTokenAddress),
                 address(order.toTokenAddress),
                 order.receiver,
-                order.fromAmount,
-                order.toAmount,
+                order.fromTokenAmount,
+                order.toTokenAmount,
                 order.validTo,
                 order.appData,
-                order.kind,
+                order.swapMode,
                 order.partiallyFillable,
                 commissionInfosHash(order.commissionInfos)
             )
@@ -166,7 +167,9 @@ library OrderLib {
     }
 
     function commissionInfoHash(CommissionInfo memory info) internal pure returns (bytes32) {
-        return keccak256(abi.encode(COMMISSION_INFO_TYPE_HASH, info.feePercent, info.referAddress, info.flag));
+        return keccak256(
+            abi.encode(COMMISSION_INFO_TYPE_HASH, info.feePercent, info.referrerWalletAddress, info.flag)
+        );
     }
 
     function commissionInfosHash(CommissionInfo[] memory infos) internal pure returns (bytes32 result) {

@@ -126,7 +126,7 @@ describe('encodeTradeFlags / decodeTradeFlags', () => {
     const flags = encodeTradeFlags(OrderKind.EXACT_IN, false, SigningScheme.EIP712);
     const decoded = decodeTradeFlags(flags);
 
-    expect(decoded.kind).toBe(OrderKind.EXACT_IN);
+    expect(decoded.swapMode).toBe(OrderKind.EXACT_IN);
     expect(decoded.partiallyFillable).toBe(false);
     expect(decoded.signingScheme).toBe(SigningScheme.EIP712);
   });
@@ -135,7 +135,7 @@ describe('encodeTradeFlags / decodeTradeFlags', () => {
     const flags = encodeTradeFlags(OrderKind.EXACT_IN, true, SigningScheme.ETH_SIGN);
     const decoded = decodeTradeFlags(flags);
 
-    expect(decoded.kind).toBe(OrderKind.EXACT_IN);
+    expect(decoded.swapMode).toBe(OrderKind.EXACT_IN);
     expect(decoded.partiallyFillable).toBe(true);
     expect(decoded.signingScheme).toBe(SigningScheme.ETH_SIGN);
   });
@@ -174,11 +174,11 @@ describe('validateOrder', () => {
     fromTokenAddress: '0x' + '1'.repeat(40),
     toTokenAddress: '0x' + '2'.repeat(40),
     receiver: RECEIVER_SAME_AS_OWNER,
-    fromAmount: 1000n,
-    toAmount: 500n,
+    fromTokenAmount: 1000n,
+    toTokenAmount: 500n,
     validTo: getCurrentTimestamp() + 3600,
     appData: ZERO_BYTES32,
-    kind: OrderKind.EXACT_IN,
+    swapMode: OrderKind.EXACT_IN,
     partiallyFillable: false,
     commissionInfos: [],
   };
@@ -197,9 +197,9 @@ describe('validateOrder', () => {
     expect(() => validateOrder(order)).toThrow('Invalid toTokenAddress');
   });
 
-  it('should throw for zero fromAmount', () => {
-    const order = { ...validOrder, fromAmount: 0n };
-    expect(() => validateOrder(order)).toThrow('fromAmount must be positive');
+  it('should throw for zero fromTokenAmount', () => {
+    const order = { ...validOrder, fromTokenAmount: 0n };
+    expect(() => validateOrder(order)).toThrow('fromTokenAmount must be positive');
   });
 
   it('should throw for expired order', () => {

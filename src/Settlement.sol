@@ -53,8 +53,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         address indexed owner,
         IERC20 indexed fromTokenAddress,
         IERC20 indexed toTokenAddress,
-        uint256 fromAmount,
-        uint256 toAmount,
+        uint256 fromTokenAmount,
+        uint256 toTokenAmount,
         bytes orderUid
     );
 
@@ -340,18 +340,18 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         _buildToTokenFeeTransfers(order, toGross, trade.solverFeeInfo, builder, feeResult.solverIsTo);
 
         // Step 4: Update state and finalize
-        _updateFilledAmount(order.uid, order.data.fromAmount, fromGross);
+        _updateFilledAmount(order.uid, order.data.fromTokenAmount, fromGross);
         _addInTransfer(builder, order.owner, order.data.fromTokenAddress, fromGross - feeResult.tocFee);
         uint256 userPayoutIndex = builder.outCount;
         _addOutTransfer(builder, order.receiver, order.data.toTokenAddress, toGross - totalToFee);
-        require(toGross - totalToFee >= trade.toAmount, "toAmount not respected");
+        require(toGross - totalToFee >= trade.toTokenAmount, "toTokenAmount not respected");
 
         tradeInfos[tradeIndex] = SettlementTypes.TradeInfo({
             orderUid: order.uid,
             owner: order.owner,
             fromTokenAddress: order.data.fromTokenAddress,
             toTokenAddress: order.data.toTokenAddress,
-            fromAmount: fromGross,
+            fromTokenAmount: fromGross,
             toGross: toGross,
             netFromForSwap: netFromForSwap,
             payoutIndex: userPayoutIndex
@@ -367,8 +367,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         require(data.validTo >= block.timestamp, "order expired");
         fromPrice = clearingPrices[trade.fromTokenIndex];
         toPrice = clearingPrices[trade.toTokenIndex];
-        require(data.fromAmount.mul(fromPrice) >= data.toAmount.mul(toPrice), "limit price not respected");
-        fromGross = data.partiallyFillable ? trade.executedAmount : data.fromAmount;
+        require(data.fromTokenAmount.mul(fromPrice) >= data.toTokenAmount.mul(toPrice), "limit price not respected");
+        fromGross = data.partiallyFillable ? trade.executedAmount : data.fromTokenAmount;
     }
 
     /// @dev Builds fromToken fee transfers and emits events.
@@ -388,14 +388,14 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
             if (fee == 0) continue;
 
             emit CommissionFeePaid(
-                order.uid, address(token), infos[i].referAddress, infos[i].feePercent, fee, infos[i].flag
+                order.uid, address(token), infos[i].referrerWalletAddress, infos[i].feePercent, fee, infos[i].flag
             );
             if (feeResult.isToB) {
                 _addToBFromTransfer(
-                    builder, order.uid, token, infos[i].referAddress, infos[i].feePercent, fee, infos[i].flag
+                    builder, order.uid, token, infos[i].referrerWalletAddress, infos[i].feePercent, fee, infos[i].flag
                 );
             } else {
-                _addToCTransfer(builder, order.owner, token, infos[i].referAddress, fee);
+                _addToCTransfer(builder, order.owner, token, infos[i].referrerWalletAddress, fee);
             }
         }
 
@@ -438,9 +438,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
             if (fee == 0) continue;
 
             emit CommissionFeePaid(
-                order.uid, address(token), infos[i].referAddress, infos[i].feePercent, fee, infos[i].flag
+                order.uid, address(token), infos[i].referrerWalletAddress, infos[i].feePercent, fee, infos[i].flag
             );
-            _addOutTransfer(builder, infos[i].referAddress, token, fee);
+            _addOutTransfer(builder, infos[i].referrerWalletAddress, token, fee);
         }
 
         // Solver toToken fee
@@ -680,7 +680,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                 infos[i].owner,
                 infos[i].fromTokenAddress,
                 infos[i].toTokenAddress,
-                infos[i].fromAmount,
+                infos[i].fromTokenAmount,
                 outTransfers[idx].amount + bonuses[idx],
                 infos[i].orderUid
             );

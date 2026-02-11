@@ -30,12 +30,12 @@ export const TYPE_HASHES = {
   DOMAIN: '0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f',
 
   // keccak256(
-  //   "Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromAmount,uint256 toAmount,uint32 validTo,bytes32 appData,bytes32 kind,bool partiallyFillable,CommissionInfo[] commissionInfos)" +
-  //   "CommissionInfo(uint256 feePercent,address referAddress,uint256 flag)"
+  //   "Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromTokenAmount,uint256 toTokenAmount,uint32 validTo,bytes32 appData,bytes32 swapMode,bool partiallyFillable,CommissionInfo[] commissionInfos)" +
+  //   "CommissionInfo(uint256 feePercent,address referrerWalletAddress,uint256 flag)"
   // )
   ORDER: ORDER_TYPE_HASH,
 
-  // keccak256("CommissionInfo(uint256 feePercent,address referAddress,uint256 flag)")
+  // keccak256("CommissionInfo(uint256 feePercent,address referrerWalletAddress,uint256 flag)")
   COMMISSION_INFO: COMMISSION_INFO_TYPE_HASH,
 } as const;
 
@@ -72,7 +72,7 @@ export function hashCommissionInfo(
 ): string {
   const encoded = abiEncodeFn(
     ['bytes32', 'uint256', 'address', 'uint256'],
-    [typeHash, info.feePercent.toString(), info.referAddress, info.flag.toString()]
+    [typeHash, info.feePercent.toString(), info.referrerWalletAddress, info.flag.toString()]
   );
 
   return keccak256Fn(encoded);
@@ -117,11 +117,11 @@ export function hashOrderStruct(
       'address', // fromTokenAddress
       'address', // toTokenAddress
       'address', // receiver
-      'uint256', // fromAmount
-      'uint256', // toAmount
+      'uint256', // fromTokenAmount
+      'uint256', // toTokenAmount
       'uint32', // validTo
       'bytes32', // appData
-      'bytes32', // kind
+      'bytes32', // swapMode
       'bool', // partiallyFillable
       'bytes32', // commissionInfosHash
     ],
@@ -130,11 +130,11 @@ export function hashOrderStruct(
       order.fromTokenAddress,
       order.toTokenAddress,
       order.receiver,
-      order.fromAmount.toString(),
-      order.toAmount.toString(),
+      order.fromTokenAmount.toString(),
+      order.toTokenAmount.toString(),
       order.validTo,
       order.appData,
-      ORDER_KIND_HASH[order.kind],
+      ORDER_KIND_HASH[order.swapMode],
       order.partiallyFillable,
       commissionInfosHash,
     ]

@@ -32,11 +32,11 @@ export function orderToEIP712Message(order: Order): Record<string, unknown> {
     fromTokenAddress: order.fromTokenAddress,
     toTokenAddress: order.toTokenAddress,
     receiver: order.receiver,
-    fromAmount: order.fromAmount.toString(),
-    toAmount: order.toAmount.toString(),
+    fromTokenAmount: order.fromTokenAmount.toString(),
+    toTokenAmount: order.toTokenAmount.toString(),
     validTo: order.validTo,
     appData: order.appData,
-    kind: ORDER_KIND_HASH[order.kind],
+    swapMode: ORDER_KIND_HASH[order.swapMode],
     partiallyFillable: order.partiallyFillable,
     commissionInfos: order.commissionInfos.map(commissionInfoToMessage),
   };
@@ -48,7 +48,7 @@ export function orderToEIP712Message(order: Order): Record<string, unknown> {
 export function commissionInfoToMessage(info: CommissionInfo): Record<string, unknown> {
   return {
     feePercent: info.feePercent.toString(),
-    referAddress: info.referAddress,
+    referrerWalletAddress: info.referrerWalletAddress,
     flag: info.flag.toString(),
   };
 }

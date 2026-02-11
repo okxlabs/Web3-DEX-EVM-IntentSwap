@@ -156,17 +156,17 @@ contract SettlementAdvancedTest is Test {
         OrderLib.CommissionInfo[] memory commissions = new OrderLib.CommissionInfo[](3);
         commissions[0] = OrderLib.CommissionInfo({
             feePercent: 10_000_000, // 1%
-            referAddress: referral1,
+            referrerWalletAddress: referral1,
             flag: FROM_TOKEN_COMMISSION
         });
         commissions[1] = OrderLib.CommissionInfo({
             feePercent: 10_000_000, // 1%
-            referAddress: referral2,
+            referrerWalletAddress: referral2,
             flag: FROM_TOKEN_COMMISSION
         });
         commissions[2] = OrderLib.CommissionInfo({
             feePercent: 10_000_000, // 1%
-            referAddress: referral3,
+            referrerWalletAddress: referral3,
             flag: FROM_TOKEN_COMMISSION
         });
 
@@ -200,7 +200,7 @@ contract SettlementAdvancedTest is Test {
         for (uint256 i = 0; i < 4; i++) {
             commissions[i] = OrderLib.CommissionInfo({
                 feePercent: 5_000_000, // 0.5%
-                referAddress: address(uint160(0x3001 + i)),
+                referrerWalletAddress: address(uint160(0x3001 + i)),
                 flag: FROM_TOKEN_COMMISSION
             });
         }
@@ -233,7 +233,7 @@ contract SettlementAdvancedTest is Test {
         OrderLib.CommissionInfo[] memory commissions = new OrderLib.CommissionInfo[](1);
         commissions[0] = OrderLib.CommissionInfo({
             feePercent: COMMISSION_MAX_PERCENT, // 3%
-            referAddress: referral1,
+            referrerWalletAddress: referral1,
             flag: FROM_TOKEN_COMMISSION
         });
 
@@ -262,7 +262,7 @@ contract SettlementAdvancedTest is Test {
         OrderLib.CommissionInfo[] memory commissions = new OrderLib.CommissionInfo[](1);
         commissions[0] = OrderLib.CommissionInfo({
             feePercent: COMMISSION_MAX_PERCENT + 1, // >3%
-            referAddress: referral1,
+            referrerWalletAddress: referral1,
             flag: FROM_TOKEN_COMMISSION
         });
 
@@ -320,7 +320,7 @@ contract SettlementAdvancedTest is Test {
         OrderLib.CommissionInfo[] memory commissions = new OrderLib.CommissionInfo[](1);
         commissions[0] = OrderLib.CommissionInfo({
             feePercent: 10_000_000, // 1%
-            referAddress: referral1,
+            referrerWalletAddress: referral1,
             flag: FROM_TOKEN_COMMISSION
         });
 
@@ -1072,8 +1072,8 @@ contract SettlementAdvancedTest is Test {
         trade.fromTokenIndex = fromTokenIndex;
         trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.fromAmount = sellAmount;
-        trade.toAmount = buyAmount;
+        trade.fromTokenAmount = sellAmount;
+        trade.toTokenAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0;
@@ -1094,11 +1094,11 @@ contract SettlementAdvancedTest is Test {
         order.fromTokenAddress = fromToken;
         order.toTokenAddress = toToken;
         order.receiver = trade.receiver;
-        order.fromAmount = trade.fromAmount;
-        order.toAmount = trade.toAmount;
+        order.fromTokenAmount = trade.fromTokenAmount;
+        order.toTokenAmount = trade.toTokenAmount;
         order.validTo = trade.validTo;
         order.appData = trade.appData;
-        order.kind = OrderLib.KIND_EXACTIN;
+        order.swapMode = OrderLib.SWAPMODE_EXACTIN;
         order.partiallyFillable = (trade.flags & 0x02) != 0;
         order.commissionInfos = trade.commissionInfos;
 
@@ -1118,8 +1118,8 @@ contract SettlementAdvancedTest is Test {
         trade.fromTokenIndex = fromTokenIndex;
         trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.fromAmount = sellAmount;
-        trade.toAmount = buyAmount;
+        trade.fromTokenAmount = sellAmount;
+        trade.toTokenAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0;
@@ -1144,11 +1144,11 @@ contract SettlementAdvancedTest is Test {
             ? IERC20(address(tokenA))
             : toTokenIndex == 1 ? IERC20(address(tokenB)) : IERC20(address(tokenC));
         order.receiver = trade.receiver;
-        order.fromAmount = trade.fromAmount;
-        order.toAmount = trade.toAmount;
+        order.fromTokenAmount = trade.fromTokenAmount;
+        order.toTokenAmount = trade.toTokenAmount;
         order.validTo = trade.validTo;
         order.appData = trade.appData;
-        order.kind = OrderLib.KIND_EXACTIN;
+        order.swapMode = OrderLib.SWAPMODE_EXACTIN;
         order.partiallyFillable = (trade.flags & 0x02) != 0;
         order.commissionInfos = trade.commissionInfos;
 
@@ -1178,8 +1178,8 @@ contract SettlementAdvancedTest is Test {
         trade.fromTokenIndex = fromTokenIndex;
         trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.fromAmount = sellAmount;
-        trade.toAmount = buyAmount;
+        trade.fromTokenAmount = sellAmount;
+        trade.toTokenAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0;
@@ -1212,10 +1212,10 @@ contract SettlementAdvancedTest is Test {
         trade.fromTokenIndex = fromTokenIndex;
         trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.fromAmount = sellAmount;
-        // `toAmount` is the minimum amount the user must receive for THIS execution.
+        trade.fromTokenAmount = sellAmount;
+        // `toTokenAmount` is the minimum amount the user must receive for THIS execution.
         // For partial fills, this must be proportional to `executedAmount`.
-        trade.toAmount = (buyAmount * executedAmount) / sellAmount;
+        trade.toTokenAmount = (buyAmount * executedAmount) / sellAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0x02; // partiallyFillable = true
@@ -1236,8 +1236,8 @@ contract SettlementAdvancedTest is Test {
         trade.fromTokenIndex = fromTokenIndex;
         trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.fromAmount = sellAmount;
-        trade.toAmount = buyAmount;
+        trade.fromTokenAmount = sellAmount;
+        trade.toTokenAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0;
@@ -1261,8 +1261,8 @@ contract SettlementAdvancedTest is Test {
         trade.fromTokenIndex = fromTokenIndex;
         trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.fromAmount = sellAmount;
-        trade.toAmount = buyAmount;
+        trade.fromTokenAmount = sellAmount;
+        trade.toTokenAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0;
@@ -1285,13 +1285,13 @@ contract SettlementAdvancedTest is Test {
         trade.fromTokenIndex = fromTokenIndex;
         trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.fromAmount = sellAmount;
-        // `toAmount` is the minimum amount the user must receive after fees.
+        trade.fromTokenAmount = sellAmount;
+        // `toTokenAmount` is the minimum amount the user must receive after fees.
         uint256 minToAmount = buyAmount;
         if ((flag & TO_TOKEN_COMMISSION) != 0) {
             minToAmount = buyAmount - (buyAmount * feePercent) / 1e9;
         }
-        trade.toAmount = minToAmount;
+        trade.toTokenAmount = minToAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0;
@@ -1306,11 +1306,11 @@ contract SettlementAdvancedTest is Test {
         order.fromTokenAddress = IERC20(address(tokenA));
         order.toTokenAddress = IERC20(address(tokenB));
         order.receiver = trade.receiver;
-        order.fromAmount = trade.fromAmount;
-        order.toAmount = trade.toAmount;
+        order.fromTokenAmount = trade.fromTokenAmount;
+        order.toTokenAmount = trade.toTokenAmount;
         order.validTo = trade.validTo;
         order.appData = trade.appData;
-        order.kind = OrderLib.KIND_EXACTIN;
+        order.swapMode = OrderLib.SWAPMODE_EXACTIN;
         order.partiallyFillable = (trade.flags & 0x02) != 0;
         order.commissionInfos = trade.commissionInfos;
 
@@ -1328,11 +1328,11 @@ contract SettlementAdvancedTest is Test {
         order.fromTokenAddress = IERC20(address(tokenA));
         order.toTokenAddress = toTokenIndex == 2 ? IERC20(address(tokenC)) : IERC20(address(tokenB));
         order.receiver = trade.receiver;
-        order.fromAmount = trade.fromAmount;
-        order.toAmount = trade.toAmount;
+        order.fromTokenAmount = trade.fromTokenAmount;
+        order.toTokenAmount = trade.toTokenAmount;
         order.validTo = trade.validTo;
         order.appData = trade.appData;
-        order.kind = OrderLib.KIND_EXACTIN;
+        order.swapMode = OrderLib.SWAPMODE_EXACTIN;
         order.partiallyFillable = (trade.flags & 0x02) != 0;
         order.commissionInfos = trade.commissionInfos;
 

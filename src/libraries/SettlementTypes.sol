@@ -53,7 +53,7 @@ library SettlementTypes {
         address owner;
         IERC20 fromTokenAddress;
         IERC20 toTokenAddress;
-        uint256 fromAmount;
+        uint256 fromTokenAmount;
         uint256 toGross;
         uint256 netFromForSwap;
         uint256 payoutIndex;

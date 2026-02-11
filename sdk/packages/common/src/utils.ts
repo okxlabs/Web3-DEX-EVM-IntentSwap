@@ -91,11 +91,11 @@ export function orderToSigningFormat(order: Order): OrderForSigning {
     fromTokenAddress: order.fromTokenAddress,
     toTokenAddress: order.toTokenAddress,
     receiver: order.receiver,
-    fromAmount: order.fromAmount.toString(),
-    toAmount: order.toAmount.toString(),
+    fromTokenAmount: order.fromTokenAmount.toString(),
+    toTokenAmount: order.toTokenAmount.toString(),
     validTo: order.validTo,
     appData: order.appData,
-    kind: ORDER_KIND_HASH[order.kind],
+    swapMode: ORDER_KIND_HASH[order.swapMode],
     partiallyFillable: order.partiallyFillable,
     commissionInfos: order.commissionInfos.map(commissionInfoToSigningFormat),
   };
@@ -107,7 +107,7 @@ export function orderToSigningFormat(order: Order): OrderForSigning {
 export function commissionInfoToSigningFormat(info: CommissionInfo): CommissionInfoForSigning {
   return {
     feePercent: info.feePercent.toString(),
-    referAddress: info.referAddress,
+    referrerWalletAddress: info.referrerWalletAddress,
     flag: info.flag.toString(),
   };
 }
@@ -134,7 +134,7 @@ export function isValidBytes32(value: string): boolean {
  * - bits 5-6: signing scheme
  */
 export function encodeTradeFlags(
-  _kind: OrderKind,
+  _swapMode: OrderKind,
   partiallyFillable: boolean,
   signingScheme: number
 ): bigint {
@@ -157,25 +157,25 @@ export function encodeTradeFlags(
  * Decodes trade flags to order properties
  */
 export function decodeTradeFlags(flags: bigint): {
-  kind: OrderKind;
+  swapMode: OrderKind;
   partiallyFillable: boolean;
   signingScheme: number;
 } {
-  // Kind is always EXACT_IN
-  const kind = OrderKind.EXACT_IN;
+  // SwapMode is always EXACT_IN
+  const swapMode = OrderKind.EXACT_IN;
 
   const partiallyFillable = (flags & 2n) !== 0n;
 
   const signingScheme = Number((flags >> 5n) & 3n);
 
-  return { kind, partiallyFillable, signingScheme };
+  return { swapMode, partiallyFillable, signingScheme };
 }
 
 /**
  * Validates commission info
  */
 export function validateCommissionInfo(info: CommissionInfo): void {
-  if (!isValidAddress(info.referAddress)) {
+  if (!isValidAddress(info.referrerWalletAddress)) {
     throw new Error('Invalid commission receiver address');
   }
   if (info.feePercent < 0n) {
@@ -199,11 +199,11 @@ export function validateOrder(order: Order): void {
   if (!isValidBytes32(order.appData)) {
     throw new Error('Invalid appData');
   }
-  if (order.fromAmount <= 0n) {
-    throw new Error('fromAmount must be positive');
+  if (order.fromTokenAmount <= 0n) {
+    throw new Error('fromTokenAmount must be positive');
   }
-  if (order.toAmount <= 0n) {
-    throw new Error('toAmount must be positive');
+  if (order.toTokenAmount <= 0n) {
+    throw new Error('toTokenAmount must be positive');
   }
   if (order.validTo <= Math.floor(Date.now() / 1000)) {
     throw new Error('Order has expired');

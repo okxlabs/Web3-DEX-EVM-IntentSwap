@@ -127,11 +127,11 @@ const adapter = new EthersV5Adapter({ provider, signer: wallet });
 const sdk = new TradingSdk({ chainId: SupportedChainId.MAINNET, appCode: 'my-app' }, adapter);
 
 const signedOrder = await sdk.createOrder({
-  kind: OrderKind.SELL,
+  swapMode: OrderKind.EXACT_IN,
   fromTokenAddress: '0x...',
   toTokenAddress: '0x...',
-  fromAmount: ethers.utils.parseEther('1').toBigInt(),
-  toAmount: ethers.utils.parseUnits('1000', 6).toBigInt(),
+  fromTokenAmount: ethers.utils.parseEther('1').toBigInt(),
+  toTokenAmount: ethers.utils.parseUnits('1000', 6).toBigInt(),
 });
 ```
 

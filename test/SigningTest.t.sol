@@ -175,11 +175,11 @@ contract SigningTest is Test {
             fromTokenAddress: IERC20(address(tokenA)),
             toTokenAddress: IERC20(address(tokenB)),
             receiver: address(0),
-            fromAmount: 1000e18,
-            toAmount: 900e18,
+            fromTokenAmount: 1000e18,
+            toTokenAmount: 900e18,
             validTo: uint32(block.timestamp + 1 hours),
             appData: bytes32(0),
-            kind: OrderLib.KIND_EXACTIN,
+            swapMode: OrderLib.SWAPMODE_EXACTIN,
             partiallyFillable: false,
             commissionInfos: new OrderLib.CommissionInfo[](0)
         });

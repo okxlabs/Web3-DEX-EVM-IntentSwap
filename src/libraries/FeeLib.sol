@@ -53,7 +53,7 @@ library FeeLib {
 
             require(!(isFrom && isTo) && (isFrom || isTo), "invalid commission direction");
             if (info.feePercent > 0) {
-                require(info.referAddress != address(0), "zero fee recipient");
+                require(info.referrerWalletAddress != address(0), "zero fee recipient");
             }
 
             // Only track direction/fund-flow when feePercent > 0

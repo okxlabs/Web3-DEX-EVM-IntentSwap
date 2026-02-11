@@ -160,7 +160,7 @@ contract E2EStaging is Script {
         OrderLib.CommissionInfo[] memory commissionInfos = new OrderLib.CommissionInfo[](1);
         commissionInfos[0] = OrderLib.CommissionInfo({
             feePercent: 10_000_000, // 1%
-            referAddress: address(0xDeaD), // referral address
+            referrerWalletAddress: address(0xDeaD), // referral address
             flag: FROM_TOKEN_COMMISSION | IS_TO_B // fromToken commission, ToB mode
         });
 
@@ -197,7 +197,7 @@ contract E2EStaging is Script {
         OrderLib.CommissionInfo[] memory commissionInfos = new OrderLib.CommissionInfo[](1);
         commissionInfos[0] = OrderLib.CommissionInfo({
             feePercent: 5_000_000, // 0.5%
-            referAddress: address(0xDeaD), // referral address
+            referrerWalletAddress: address(0xDeaD), // referral address
             flag: FROM_TOKEN_COMMISSION | IS_TO_B // fromToken commission, ToB mode
         });
 
@@ -234,7 +234,11 @@ contract E2EStaging is Script {
 
     // ============ Helper Functions ============
 
-    function _buildOrder(uint256 fromAmount, uint256 toAmount, OrderLib.CommissionInfo[] memory commissionInfos)
+    function _buildOrder(
+        uint256 fromTokenAmount,
+        uint256 toTokenAmount,
+        OrderLib.CommissionInfo[] memory commissionInfos
+    )
         internal
         view
         returns (OrderLib.Data memory order)
@@ -242,11 +246,11 @@ contract E2EStaging is Script {
         order.fromTokenAddress = IERC20(WETH);
         order.toTokenAddress = IERC20(USDT);
         order.receiver = address(0); // same as owner
-        order.fromAmount = fromAmount;
-        order.toAmount = toAmount;
+        order.fromTokenAmount = fromTokenAmount;
+        order.toTokenAmount = toTokenAmount;
         order.validTo = uint32(block.timestamp + 1 hours);
         order.appData = bytes32(0);
-        order.kind = OrderLib.KIND_EXACTIN;
+        order.swapMode = OrderLib.SWAPMODE_EXACTIN;
         order.partiallyFillable = false;
         order.commissionInfos = commissionInfos;
     }
@@ -268,12 +272,12 @@ contract E2EStaging is Script {
         trade.fromTokenIndex = 2; // WETH
         trade.toTokenIndex = 3; // USDT
         trade.receiver = order.receiver;
-        trade.fromAmount = order.fromAmount;
-        trade.toAmount = order.toAmount;
+        trade.fromTokenAmount = order.fromTokenAmount;
+        trade.toTokenAmount = order.toTokenAmount;
         trade.validTo = order.validTo;
         trade.appData = order.appData;
         trade.flags = 0; // EXACT_IN + fill-or-kill + EIP-712
-        trade.executedAmount = order.fromAmount;
+        trade.executedAmount = order.fromTokenAmount;
         trade.commissionInfos = commissionInfos;
         trade.signature = signature;
         trade.solverFeeInfo = solverFeeInfo;
