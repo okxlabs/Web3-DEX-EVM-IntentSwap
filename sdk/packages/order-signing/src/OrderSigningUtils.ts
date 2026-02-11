@@ -105,14 +105,21 @@ export class OrderSigningUtils {
         break;
       }
       case SigningScheme.PRE_SIGN: {
-        // For pre-sign, the "signature" is just the owner address (20 bytes)
-        const ownerAddress = await adapter.getAddress();
+        // For pre-sign, the "signature" is just the owner address (20 bytes).
+        // Prefer the declared order.owner (if set); otherwise default to the connected signer.
+        const ownerAddress =
+          order.owner && order.owner !== ethers.constants.AddressZero
+            ? order.owner
+            : await adapter.getAddress();
         signature = ownerAddress;
         break;
       }
       case SigningScheme.EIP1271: {
         // For EIP-1271, the signature format is: owner address (20 bytes) + actual signature
-        const ownerAddress = await adapter.getAddress();
+        const ownerAddress = order.owner;
+        if (!ownerAddress || ownerAddress === ethers.constants.AddressZero) {
+          throw new Error('EIP-1271 requires non-zero order.owner (smart contract wallet address)');
+        }
         const domain = this.getDomain(chainId, settlementAddress);
         const message = this.orderToMessage(order);
         const sig = await adapter.signTypedData(domain, ORDER_TYPES, message);
@@ -137,7 +144,6 @@ export class OrderSigningUtils {
     adapter: Adapter,
     options: SignOrderOptions = {}
   ): Promise<SignedOrder> {
-    const owner = await adapter.getAddress();
     const { signature, signingScheme } = await this.signOrder(
       order,
       chainId,
@@ -150,7 +156,15 @@ export class OrderSigningUtils {
       ? this.computeOrderDigestFromDomainSeparator(order, options.domainSeparator)
       : await this.computeOrderDigest(order, this.getDomain(chainId, settlementAddress));
 
-    const uid = packOrderUid(orderDigest, owner, order.validTo);
+    // Owner used in UID must match what the on-chain verification uses for filledAmount tracking.
+    const ownerForUid =
+      signingScheme === SigningScheme.EIP1271
+        ? order.owner
+        : signingScheme === SigningScheme.PRE_SIGN
+          ? signature
+          : await adapter.getAddress();
+
+    const uid = packOrderUid(orderDigest, ownerForUid, order.validTo);
 
     return {
       order,
@@ -158,7 +172,7 @@ export class OrderSigningUtils {
       signingScheme,
       uid,
       orderDigest,
-      owner,
+      owner: ownerForUid,
     };
   }
 

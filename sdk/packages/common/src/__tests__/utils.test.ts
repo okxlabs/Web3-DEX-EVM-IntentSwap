@@ -180,6 +180,7 @@ describe('validateOrder', () => {
     appData: ZERO_BYTES32,
     swapMode: OrderKind.EXACT_IN,
     partiallyFillable: false,
+    owner: '0x' + '3'.repeat(40),
     commissionInfos: [],
   };
 

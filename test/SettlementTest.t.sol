@@ -580,6 +580,7 @@ contract SettlementTest is Test {
         trade.toTokenAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
+        trade.owner = address(0);
         trade.flags = 0; // Sell order, fill-or-kill, EIP-712
         trade.executedAmount = sellAmount;
         trade.commissionInfos = new OrderLib.CommissionInfo[](0);
@@ -605,6 +606,7 @@ contract SettlementTest is Test {
         trade.toTokenAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
+        trade.owner = address(0);
         trade.flags = 0;
         trade.executedAmount = sellAmount;
 
@@ -635,6 +637,7 @@ contract SettlementTest is Test {
         trade.toTokenAmount = buyAmount - fee;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
+        trade.owner = address(0);
         trade.flags = 0;
         trade.executedAmount = sellAmount;
 
@@ -670,6 +673,7 @@ contract SettlementTest is Test {
         trade.toTokenAmount = minToAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
+        trade.owner = address(0);
         trade.flags = 0;
         trade.executedAmount = sellAmount;
         trade.commissionInfos = new OrderLib.CommissionInfo[](0);
@@ -694,6 +698,7 @@ contract SettlementTest is Test {
         trade.toTokenAmount = buyAmount;
         trade.validTo = uint32(block.timestamp - 1); // Expired
         trade.appData = bytes32(0);
+        trade.owner = address(0);
         trade.flags = 0;
         trade.executedAmount = sellAmount;
         trade.commissionInfos = new OrderLib.CommissionInfo[](0);
@@ -713,6 +718,7 @@ contract SettlementTest is Test {
         order.appData = trade.appData;
         order.swapMode = OrderLib.SWAPMODE_EXACTIN;
         order.partiallyFillable = (trade.flags & 0x02) != 0;
+        order.owner = address(0);
         order.commissionInfos = trade.commissionInfos;
 
         // Compute order hash

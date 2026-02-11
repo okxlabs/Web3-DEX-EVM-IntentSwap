@@ -58,10 +58,10 @@ export const EIP712_DOMAIN = {
  */
 export const ORDER_TYPE_HASH =
   // keccak256(
-  //   "Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromTokenAmount,uint256 toTokenAmount,uint32 validTo,bytes32 appData,bytes32 swapMode,bool partiallyFillable,CommissionInfo[] commissionInfos)" +
+  //   "Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromTokenAmount,uint256 toTokenAmount,uint32 validTo,bytes32 appData,bytes32 swapMode,bool partiallyFillable,address owner,CommissionInfo[] commissionInfos)" +
   //   "CommissionInfo(uint256 feePercent,address referrerWalletAddress,uint256 flag)"
   // )
-  '0xd06dc5aa646c61b9584b3f99eb7d089edb67cb8cb1009b21045ddb897286d802';
+  '0x5937dd2f18b9a6c51d6ed9c4561c5a57e493cf4208a917911686b977e8381bba';
 
 /**
  * CommissionInfo type hash

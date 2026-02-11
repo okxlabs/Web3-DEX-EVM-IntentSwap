@@ -12,6 +12,7 @@ import { ORDER_TYPES } from '../eip712';
 const mockAdapter: Adapter = {
   signTypedData: jest.fn().mockResolvedValue('0x' + '1'.repeat(130)),
   signMessage: jest.fn().mockResolvedValue('0x' + '2'.repeat(130)),
+  signDigest: jest.fn().mockResolvedValue('0x' + '2'.repeat(130)),
   getAddress: jest.fn().mockResolvedValue('0x' + '3'.repeat(40)),
   sendTransaction: jest.fn(),
   call: jest.fn(),
@@ -32,6 +33,7 @@ describe('OrderSigningUtils', () => {
     appData: '0x' + '0'.repeat(64),
     swapMode: OrderKind.EXACT_IN,
     partiallyFillable: false,
+    owner: '0x' + '3'.repeat(40),
     commissionInfos: [],
   };
 
@@ -74,6 +76,7 @@ describe('OrderSigningUtils', () => {
       expect(message.validTo).toBe(testOrder.validTo);
       expect(message.appData).toBe(testOrder.appData);
       expect(message.partiallyFillable).toBe(testOrder.partiallyFillable);
+      expect(message.owner).toBe(testOrder.owner);
       expect(Array.isArray(message.commissionInfos)).toBe(true);
     });
 

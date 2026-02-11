@@ -38,6 +38,7 @@ export function orderToEIP712Message(order: Order): Record<string, unknown> {
     appData: order.appData,
     swapMode: ORDER_KIND_HASH[order.swapMode],
     partiallyFillable: order.partiallyFillable,
+    owner: order.owner,
     commissionInfos: order.commissionInfos.map(commissionInfoToMessage),
   };
 }

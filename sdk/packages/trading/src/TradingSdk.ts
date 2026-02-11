@@ -124,6 +124,7 @@ export class TradingSdk {
       appData: params.appData ?? ZERO_BYTES32,
       swapMode: params.swapMode ?? OrderKind.EXACT_IN,
       partiallyFillable: params.partiallyFillable ?? false,
+      owner: params.owner ?? owner,
       commissionInfos: params.commissionInfos ?? [],
     };
 

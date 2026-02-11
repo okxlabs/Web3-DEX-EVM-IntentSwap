@@ -66,6 +66,7 @@ export const SETTLEMENT_ABI = [
           { name: 'toTokenAmount', type: 'uint256', internalType: 'uint256' },
           { name: 'validTo', type: 'uint32', internalType: 'uint32' },
           { name: 'appData', type: 'bytes32', internalType: 'bytes32' },
+          { name: 'owner', type: 'address', internalType: 'address' },
           { name: 'flags', type: 'uint256', internalType: 'uint256' },
           { name: 'executedAmount', type: 'uint256', internalType: 'uint256' },
           {

@@ -252,6 +252,7 @@ contract E2EStaging is Script {
         order.appData = bytes32(0);
         order.swapMode = OrderLib.SWAPMODE_EXACTIN;
         order.partiallyFillable = false;
+        order.owner = address(0);
         order.commissionInfos = commissionInfos;
     }
 
@@ -276,6 +277,7 @@ contract E2EStaging is Script {
         trade.toTokenAmount = order.toTokenAmount;
         trade.validTo = order.validTo;
         trade.appData = order.appData;
+        trade.owner = address(0);
         trade.flags = 0; // EXACT_IN + fill-or-kill + EIP-712
         trade.executedAmount = order.fromTokenAmount;
         trade.commissionInfos = commissionInfos;

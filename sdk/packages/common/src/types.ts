@@ -88,6 +88,13 @@ export interface Order {
   swapMode: OrderKind;
   /** Whether order can be partially filled */
   partiallyFillable: boolean;
+  /**
+   * Declared owner of the order.
+   *
+   * - For EOA signing schemes, this may be set to the signer address (recommended) or the zero address.
+   * - For EIP-1271, this MUST be set to the smart contract wallet address.
+   */
+  owner: string;
   /** Commission configurations */
   commissionInfos: CommissionInfo[];
 }
@@ -105,6 +112,7 @@ export interface OrderForSigning {
   appData: string;
   swapMode: string;
   partiallyFillable: boolean;
+  owner: string;
   commissionInfos: CommissionInfoForSigning[];
 }
 
@@ -201,6 +209,13 @@ export interface OrderParameters {
   swapMode?: OrderKind;
   /** Whether order can be partially filled (optional, defaults to false) */
   partiallyFillable?: boolean;
+  /**
+   * Declared owner of the order (optional).
+   *
+   * - If omitted, defaults to the connected signer address.
+   * - For EIP-1271 orders, you should set this to the smart contract wallet address.
+   */
+  owner?: string;
   /** Commission configurations (optional) */
   commissionInfos?: CommissionInfo[];
 }

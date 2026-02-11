@@ -97,6 +97,7 @@ export function orderToSigningFormat(order: Order): OrderForSigning {
     appData: order.appData,
     swapMode: ORDER_KIND_HASH[order.swapMode],
     partiallyFillable: order.partiallyFillable,
+    owner: order.owner,
     commissionInfos: order.commissionInfos.map(commissionInfoToSigningFormat),
   };
 }
@@ -195,6 +196,9 @@ export function validateOrder(order: Order): void {
   }
   if (order.receiver !== RECEIVER_SAME_AS_OWNER && !isValidAddress(order.receiver)) {
     throw new Error('Invalid receiver address');
+  }
+  if (!isValidAddress(order.owner)) {
+    throw new Error('Invalid owner address');
   }
   if (!isValidBytes32(order.appData)) {
     throw new Error('Invalid appData');

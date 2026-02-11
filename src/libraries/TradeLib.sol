@@ -26,6 +26,7 @@ library TradeLib {
         uint256 toTokenAmount;
         uint32 validTo;
         bytes32 appData;
+        address owner;
         uint256 flags;
         uint256 executedAmount;
         OrderLib.CommissionInfo[] commissionInfos;
@@ -51,6 +52,7 @@ library TradeLib {
         order.toTokenAmount = trade.toTokenAmount;
         order.validTo = trade.validTo;
         order.appData = trade.appData;
+        order.owner = trade.owner;
         order.commissionInfos = copyCommissionInfos(trade.commissionInfos);
         (order.swapMode, order.partiallyFillable, signingScheme) = extractFlags(trade.flags);
     }

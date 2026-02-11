@@ -45,6 +45,7 @@ async function advancedExample() {
     appData: '0x' + '0'.repeat(64),
     swapMode: OrderKind.EXACT_IN,
     partiallyFillable: false,
+    owner: wallet.address,
     commissionInfos: [],
   };
 
@@ -105,6 +106,7 @@ async function advancedExample() {
     toTokenAmount: order.toTokenAmount.toString(),
     validTo: order.validTo,
     appData: order.appData,
+    owner: order.owner,
     flags: 0, // EXACT_IN + fill-or-kill + EIP712
     executedAmount: 0,
     commissionInfos: [],
