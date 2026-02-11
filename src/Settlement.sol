@@ -365,10 +365,16 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         returns (uint256 fromGross, uint256 fromPrice, uint256 toPrice)
     {
         require(data.validTo >= block.timestamp, "order expired");
+        require(data.fromTokenAmount > 0, "zero fromTokenAmount");
         fromPrice = clearingPrices[trade.fromTokenIndex];
         toPrice = clearingPrices[trade.toTokenIndex];
         require(data.fromTokenAmount.mul(fromPrice) >= data.toTokenAmount.mul(toPrice), "limit price not respected");
-        fromGross = data.partiallyFillable ? trade.executedAmount : data.fromTokenAmount;
+        if (data.partiallyFillable) {
+            require(trade.executedAmount > 0, "zero executedAmount");
+            fromGross = trade.executedAmount;
+        } else {
+            fromGross = data.fromTokenAmount;
+        }
     }
 
     /// @dev Builds fromToken fee transfers and emits events.
