@@ -613,7 +613,9 @@ contract SettlementTest is Test {
         trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
         trade.fromAmount = sellAmount;
-        trade.toAmount = buyAmount;
+        // `toAmount` is the minimum amount the user must receive after fees.
+        uint256 fee = (buyAmount * feePercent) / COMMISSION_DENOM;
+        trade.toAmount = buyAmount - fee;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0;
@@ -642,7 +644,13 @@ contract SettlementTest is Test {
         trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
         trade.fromAmount = sellAmount;
-        trade.toAmount = buyAmount;
+        // `toAmount` is the minimum amount the user must receive after fees.
+        uint256 minToAmount = buyAmount;
+        if ((flag & TO_TOKEN_COMMISSION) != 0) {
+            uint256 fee = (buyAmount * feePercent) / COMMISSION_DENOM;
+            minToAmount = buyAmount - fee;
+        }
+        trade.toAmount = minToAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0;

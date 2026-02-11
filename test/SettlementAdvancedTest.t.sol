@@ -843,7 +843,9 @@ contract SettlementAdvancedTest is Test {
         trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
         trade.fromAmount = sellAmount;
-        trade.toAmount = buyAmount;
+        // `toAmount` is the minimum amount the user must receive for THIS execution.
+        // For partial fills, this must be proportional to `executedAmount`.
+        trade.toAmount = (buyAmount * executedAmount) / sellAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0x02; // partiallyFillable = true
@@ -914,7 +916,12 @@ contract SettlementAdvancedTest is Test {
         trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
         trade.fromAmount = sellAmount;
-        trade.toAmount = buyAmount;
+        // `toAmount` is the minimum amount the user must receive after fees.
+        uint256 minToAmount = buyAmount;
+        if ((flag & TO_TOKEN_COMMISSION) != 0) {
+            minToAmount = buyAmount - (buyAmount * feePercent) / 1e9;
+        }
+        trade.toAmount = minToAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.flags = 0;
