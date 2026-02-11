@@ -31,6 +31,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
     // ============ Constants ============
 
+    /// @dev Quote improvement fee cap: 0.98% of order volume (1e9 precision).
+    uint256 private constant QUOTE_IMPROVEMENT_FEE_CAP_PERCENT = 9_800_000;
+
     // ============ Access Control ============
 
     /// @dev Allowed solvers mapping.
@@ -348,6 +351,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
             fromTokenAddress: order.data.fromTokenAddress,
             toTokenAddress: order.data.toTokenAddress,
             fromAmount: fromGross,
+            toGross: toGross,
             netFromForSwap: netFromForSwap,
             payoutIndex: userPayoutIndex
         });
@@ -605,10 +609,12 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
             toTokens[toTokenCount++] = token;
 
             uint256 sumBase = 0;
+            uint256 sumToGross = 0;
             while (i < n) {
                 uint256 idx = tradeInfos[i].payoutIndex;
                 if (address(outTransfers[idx].token) != address(token)) break;
                 sumBase += outTransfers[idx].amount;
+                sumToGross += tradeInfos[i].toGross;
                 i++;
             }
 
@@ -618,6 +624,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
             if (surplus == 0) continue;
 
             uint256 trimTotal = (surplus * surplusInfo.feePercent) / FeeLib.COMMISSION_DENOM;
+            // Additional cap: fee cannot exceed 0.98% of the token's total traded volume (toGross) in this batch.
+            uint256 trimCap = (sumToGross * QUOTE_IMPROVEMENT_FEE_CAP_PERCENT) / FeeLib.COMMISSION_DENOM;
+            if (trimTotal > trimCap) trimTotal = trimCap;
             uint256 userTotal = surplus - trimTotal;
             if (trimTotal > 0 && surplusInfo.trimReceiver != address(0)) {
                 TransferLib.safeTransfer(token, surplusInfo.trimReceiver, trimTotal);
