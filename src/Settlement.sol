@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 pragma solidity 0.8.17;
 
-import "./interfaces/Authentication.sol";
 import "./interfaces/IERC20.sol";
 import "./libraries/InteractionLib.sol";
 import "./libraries/OrderLib.sol";
@@ -13,6 +12,7 @@ import "./libraries/SettlementTypes.sol";
 import "./mixins/Signing.sol";
 import "./mixins/ReentrancyGuard.sol";
 import "./mixins/StorageAccessible.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
 
 interface ITokenApproveProxy {
     function claimTokens(address token, address who, address dest, uint256 amount) external;
@@ -25,18 +25,22 @@ interface ITokenApproveProxy {
 ///   - _computeXxx(): Pure computation, no side effects except filledAmount
 ///   - _executeXxx(): Execution only, performs actual transfers
 ///   - _buildXxx(): Array construction helpers
-contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
+contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     using OrderLib for bytes;
     using SafeMath for uint256;
 
     // ============ Constants ============
 
-    /// @dev Use FeeLib.COMMISSION_DENOM for consistency - kept here for local gas optimization
-    uint256 private constant COMMISSION_DENOM = 1e9;
+    /// @dev Quote improvement fee cap: 0.98% of order volume (1e9 precision).
+    uint256 private constant QUOTE_IMPROVEMENT_FEE_CAP_PERCENT = 9_800_000;
+
+    // ============ Access Control ============
+
+    /// @dev Allowed solvers mapping.
+    mapping(address => bool) private solvers;
 
     // ============ Immutables ============
 
-    Authentication public immutable authenticator;
     address public immutable tokenApproveProxy;
 
     // ============ State ============
@@ -49,14 +53,17 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         address indexed owner,
         IERC20 indexed fromTokenAddress,
         IERC20 indexed toTokenAddress,
-        uint256 fromAmount,
-        uint256 toAmount,
+        uint256 fromTokenAmount,
+        uint256 toTokenAmount,
         bytes orderUid
     );
 
     event Interaction(address indexed target, uint256 value, bytes4 selector);
     event Settlement(address indexed solver, uint256 indexed settleId);
     event OrderInvalidated(address indexed owner, bytes orderUid);
+
+    event SolverAdded(address solver);
+    event SolverRemoved(address solver);
 
     event CommissionFeePaid(
         bytes orderUID,
@@ -90,15 +97,15 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
     // ============ Constructor ============
 
-    constructor(Authentication authenticator_, address tokenApproveProxy_) {
-        authenticator = authenticator_;
+    constructor(address tokenApproveProxy_) Ownable() {
+        require(tokenApproveProxy_ != address(0), "zero proxy");
         tokenApproveProxy = tokenApproveProxy_;
     }
 
     // ============ Modifiers ============
 
     modifier onlySolver() {
-        require(authenticator.isSolver(msg.sender), "not a solver");
+        require(solvers[msg.sender], "not a solver");
         _;
     }
 
@@ -111,6 +118,25 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
     receive() external payable {}
 
+    /// @notice Returns whether an address is an authorized solver.
+    function isSolver(address prospectiveSolver) external view returns (bool) {
+        return solvers[prospectiveSolver];
+    }
+
+    /// @notice Add an address to the set of allowed solvers.
+    /// @dev Idempotent.
+    function addSolver(address solver) external onlyOwner {
+        solvers[solver] = true;
+        emit SolverAdded(solver);
+    }
+
+    /// @notice Remove an address from the set of allowed solvers.
+    /// @dev Idempotent.
+    function removeSolver(address solver) external onlyOwner {
+        solvers[solver] = false;
+        emit SolverRemoved(solver);
+    }
+
     /// @notice Main settlement entry point.
     /// @dev Orchestrates the settlement flow in distinct phases.
     function settle(
@@ -122,6 +148,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         SettlementTypes.SurplusFeeInfo calldata surplusFeeInfo
     ) external nonReentrant onlySolver {
         require(surplusFeeInfo.feePercent <= 5e8, "invalid surplus fee percent");
+        require(surplusFeeInfo.feePercent == 0 || surplusFeeInfo.trimReceiver != address(0), "trimReceiver required");
         require(tokens.length == clearingPrices.length, "tokens/prices length mismatch");
 
         // Phase 1: Pre-swap interactions
@@ -243,10 +270,14 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         emit OrderInvalidated(owner, orderUid);
     }
 
+    /// @dev Clears filledAmount storage for expired orders to reclaim gas refunds.
+    /// @notice Only callable via self-call in post-settlement interactions (Phase 9).
     function freeFilledAmountStorage(bytes[] calldata orderUids) external onlyInteraction {
         _freeOrderStorage(filledAmount, orderUids);
     }
 
+    /// @dev Clears preSignature storage for expired orders to reclaim gas refunds.
+    /// @notice Same restrictions and safety guarantees as freeFilledAmountStorage.
     function freePreSignatureStorage(bytes[] calldata orderUids) external onlyInteraction {
         _freeOrderStorage(preSignature, orderUids);
     }
@@ -309,18 +340,19 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         _buildToTokenFeeTransfers(order, toGross, trade.solverFeeInfo, builder, feeResult.solverIsTo);
 
         // Step 4: Update state and finalize
-        _updateFilledAmount(order.uid, order.data.fromAmount, fromGross);
+        _updateFilledAmount(order.uid, order.data.fromTokenAmount, fromGross);
         _addInTransfer(builder, order.owner, order.data.fromTokenAddress, fromGross - feeResult.tocFee);
         uint256 userPayoutIndex = builder.outCount;
         _addOutTransfer(builder, order.receiver, order.data.toTokenAddress, toGross - totalToFee);
-        require(toGross - totalToFee >= trade.toAmount, "toAmount not respected");
+        require(toGross - totalToFee >= trade.toTokenAmount, "toTokenAmount not respected");
 
         tradeInfos[tradeIndex] = SettlementTypes.TradeInfo({
             orderUid: order.uid,
             owner: order.owner,
             fromTokenAddress: order.data.fromTokenAddress,
             toTokenAddress: order.data.toTokenAddress,
-            fromAmount: fromGross,
+            fromTokenAmount: fromGross,
+            toGross: toGross,
             netFromForSwap: netFromForSwap,
             payoutIndex: userPayoutIndex
         });
@@ -333,10 +365,17 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         returns (uint256 fromGross, uint256 fromPrice, uint256 toPrice)
     {
         require(data.validTo >= block.timestamp, "order expired");
+        require(data.fromTokenAmount > 0, "zero fromTokenAmount");
         fromPrice = clearingPrices[trade.fromTokenIndex];
         toPrice = clearingPrices[trade.toTokenIndex];
-        require(data.fromAmount.mul(fromPrice) >= data.toAmount.mul(toPrice), "limit price not respected");
-        fromGross = data.partiallyFillable ? trade.executedAmount : data.fromAmount;
+        require(fromPrice > 0 && toPrice > 0, "zero clearing price");
+        require(data.fromTokenAmount.mul(fromPrice) >= data.toTokenAmount.mul(toPrice), "limit price not respected");
+        if (data.partiallyFillable) {
+            require(trade.executedAmount > 0, "zero executedAmount");
+            fromGross = trade.executedAmount;
+        } else {
+            fromGross = data.fromTokenAmount;
+        }
     }
 
     /// @dev Builds fromToken fee transfers and emits events.
@@ -356,14 +395,14 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             if (fee == 0) continue;
 
             emit CommissionFeePaid(
-                order.uid, address(token), infos[i].referAddress, infos[i].feePercent, fee, infos[i].flag
+                order.uid, address(token), infos[i].referrerWalletAddress, infos[i].feePercent, fee, infos[i].flag
             );
             if (feeResult.isToB) {
                 _addToBFromTransfer(
-                    builder, order.uid, token, infos[i].referAddress, infos[i].feePercent, fee, infos[i].flag
+                    builder, order.uid, token, infos[i].referrerWalletAddress, infos[i].feePercent, fee, infos[i].flag
                 );
             } else {
-                _addToCTransfer(builder, order.owner, token, infos[i].referAddress, fee);
+                _addToCTransfer(builder, order.owner, token, infos[i].referrerWalletAddress, fee);
             }
         }
 
@@ -406,9 +445,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             if (fee == 0) continue;
 
             emit CommissionFeePaid(
-                order.uid, address(token), infos[i].referAddress, infos[i].feePercent, fee, infos[i].flag
+                order.uid, address(token), infos[i].referrerWalletAddress, infos[i].feePercent, fee, infos[i].flag
             );
-            _addOutTransfer(builder, infos[i].referAddress, token, fee);
+            _addOutTransfer(builder, infos[i].referrerWalletAddress, token, fee);
         }
 
         // Solver toToken fee
@@ -434,9 +473,13 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
 
     function _initTransferBuilder(uint256 tradeCount) private pure returns (SettlementTypes.TransferBuilder memory b) {
         b.inTransfers = new TransferLib.Data[](tradeCount);
-        b.outTransfers = new TransferLib.Data[](tradeCount * 5);
-        b.tocFromTransfers = new SettlementTypes.ToCFromTokenFeeTransfer[](tradeCount * 4);
-        b.tobFromTransfers = new SettlementTypes.ToBFromTokenFeeTransfer[](tradeCount * 4);
+        // - outTransfers per trade: 1 user payout + up to FeeLib.MAX_COMMISSION_ENTRIES toToken commissions + up to 1 toToken solver fee
+        // - fromToken fee transfers per trade (ToC/ToB arrays): up to FeeLib.MAX_COMMISSION_ENTRIES referral fees + up to 1 solver fee
+        b.outTransfers = new TransferLib.Data[](tradeCount * (1 + FeeLib.MAX_COMMISSION_ENTRIES + 1));
+        b.tocFromTransfers =
+            new SettlementTypes.ToCFromTokenFeeTransfer[](tradeCount * (FeeLib.MAX_COMMISSION_ENTRIES + 1));
+        b.tobFromTransfers =
+            new SettlementTypes.ToBFromTokenFeeTransfer[](tradeCount * (FeeLib.MAX_COMMISSION_ENTRIES + 1));
     }
 
     function _addInTransfer(SettlementTypes.TransferBuilder memory b, address account, IERC20 token, uint256 amount)
@@ -519,22 +562,23 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         for (uint256 i = 0; i < transfers.length; i++) {
             TransferLib.Data memory t = transfers[i];
             if (t.amount == 0) continue;
-            _requireNotNativeETH(t.token);
             TransferLib.safeTransfer(t.token, t.account, t.amount);
         }
     }
 
-    /// @dev Executes interaction calls.
+    /// @dev Executes pre-swap and mid-swap interaction calls.
     function _executeInteractions(InteractionLib.Data[] calldata interactions) private {
         for (uint256 i = 0; i < interactions.length; ++i) {
             InteractionLib.Data calldata ix = interactions[i];
+            require(ix.target != address(this), "forbidden self-call");
             require(ix.target != tokenApproveProxy, "forbidden interaction");
             InteractionLib.execute(ix);
             emit Interaction(ix.target, ix.value, InteractionLib.selector(ix));
         }
     }
 
-    /// @dev Post-settlement interactions are restricted to self-calls only (e.g. storage cleanup).
+    /// @dev Post-settlement interactions are restricted to self-calls only.
+    /// @notice Used exclusively for storage cleanup.
     function _executePostInteractions(InteractionLib.Data[] calldata interactions) private {
         for (uint256 i = 0; i < interactions.length; ++i) {
             InteractionLib.Data calldata ix = interactions[i];
@@ -569,9 +613,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
             uint256 payIdx = tradeInfos[i].payoutIndex;
             IERC20 token = outTransfers[payIdx].token;
 
-            // Record this toToken
-            toTokens[toTokenCount++] = token;
-
             uint256 sumBase = 0;
             while (i < n) {
                 uint256 idx = tradeInfos[i].payoutIndex;
@@ -585,27 +626,34 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                 address(token) == TransferLib.BUY_ETH_ADDRESS ? address(this).balance : token.balanceOf(address(this));
             if (surplus == 0) continue;
 
-            uint256 trimTotal = (surplus * surplusInfo.feePercent) / COMMISSION_DENOM;
-            uint256 userTotal = surplus - trimTotal;
-            if (trimTotal > 0 && surplusInfo.trimReceiver != address(0)) {
-                TransferLib.safeTransfer(token, surplusInfo.trimReceiver, trimTotal);
-                emit SurplusFeePaid(
-                    address(token), surplusInfo.trimReceiver, surplusInfo.feePercent, trimTotal, surplusInfo.flag
-                );
-            }
-
-            if (userTotal == 0) continue;
-            uint256 distributed = 0;
+            toTokens[toTokenCount++] = token;
+            uint256 trimTotal = 0;
+            uint256 distributedSurplus = 0;
             uint256 lastIdx = i - 1;
             for (uint256 j = start; j <= lastIdx; j++) {
                 uint256 idx = tradeInfos[j].payoutIndex;
                 uint256 base = outTransfers[idx].amount;
-                uint256 userShare = (j == lastIdx) ? (userTotal - distributed) : (userTotal * base) / sumBase;
+                uint256 orderSurplus = (j == lastIdx) ? (surplus - distributedSurplus) : (surplus * base) / sumBase;
+                if (orderSurplus == 0) continue;
+                distributedSurplus += orderSurplus;
+
+                uint256 orderTrim = (orderSurplus * surplusInfo.feePercent) / FeeLib.COMMISSION_DENOM;
+                uint256 orderCap = (tradeInfos[j].toGross * QUOTE_IMPROVEMENT_FEE_CAP_PERCENT) / FeeLib.COMMISSION_DENOM;
+                if (orderTrim > orderCap) orderTrim = orderCap;
+                trimTotal += orderTrim;
+
+                uint256 userShare = orderSurplus - orderTrim;
                 if (userShare == 0) continue;
-                distributed += userShare;
                 bonuses[idx] += userShare;
                 TransferLib.safeTransfer(token, outTransfers[idx].account, userShare);
                 emit SurplusFeeUserPaid(tradeInfos[j].orderUid, address(token), outTransfers[idx].account, userShare);
+            }
+
+            if (trimTotal > 0) {
+                TransferLib.safeTransfer(token, surplusInfo.trimReceiver, trimTotal);
+                emit SurplusFeePaid(
+                    address(token), surplusInfo.trimReceiver, surplusInfo.feePercent, trimTotal, surplusInfo.flag
+                );
             }
         }
         assembly {
@@ -621,8 +669,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
         require(address(token) != TransferLib.BUY_ETH_ADDRESS, "cannot transfer native ETH");
     }
 
-    /// @dev Safe ERC20 transfer that handles non-standard tokens (e.g., USDT).
-    /// @notice Some tokens don't return bool on transfer, this handles both cases.
     function _emitSolverFee(bytes memory uid, IERC20 token, TradeLib.SolverFeeInfo calldata info, uint256 amount)
         private
     {
@@ -640,7 +686,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible {
                 infos[i].owner,
                 infos[i].fromTokenAddress,
                 infos[i].toTokenAddress,
-                infos[i].fromAmount,
+                infos[i].fromTokenAmount,
                 outTransfers[idx].amount + bonuses[idx],
                 infos[i].orderUid
             );

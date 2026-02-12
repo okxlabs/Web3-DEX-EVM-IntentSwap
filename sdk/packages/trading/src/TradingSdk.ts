@@ -118,12 +118,13 @@ export class TradingSdk {
       fromTokenAddress: params.fromTokenAddress,
       toTokenAddress: params.toTokenAddress,
       receiver: params.receiver ?? RECEIVER_SAME_AS_OWNER,
-      fromAmount: params.fromAmount,
-      toAmount: params.toAmount,
+      fromTokenAmount: params.fromTokenAmount,
+      toTokenAmount: params.toTokenAmount,
       validTo: params.validTo ?? getCurrentTimestamp() + DEFAULT_ORDER_VALIDITY,
       appData: params.appData ?? ZERO_BYTES32,
-      kind: params.kind ?? OrderKind.EXACT_IN,
+      swapMode: params.swapMode ?? OrderKind.EXACT_IN,
       partiallyFillable: params.partiallyFillable ?? false,
+      owner: params.owner ?? owner,
       commissionInfos: params.commissionInfos ?? [],
     };
 

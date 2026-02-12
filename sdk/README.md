@@ -48,11 +48,11 @@ const sdk = new TradingSdk(
 
 // Create and sign an order
 const signedOrder = await sdk.createOrder({
-  kind: OrderKind.EXACT_IN,
+  swapMode: OrderKind.EXACT_IN,
   fromTokenAddress: '0x...', // Token to sell
   toTokenAddress: '0x...', // Token to buy
-  fromAmount: ethers.utils.parseEther('1').toBigInt(),
-  toAmount: ethers.utils.parseUnits('1000', 6).toBigInt(),
+  fromTokenAmount: ethers.utils.parseEther('1').toBigInt(),
+  toTokenAmount: ethers.utils.parseUnits('1000', 6).toBigInt(),
 });
 
 console.log('Order UID:', signedOrder.uid);
@@ -78,11 +78,11 @@ interface Order {
   fromTokenAddress: string; // Token to sell
   toTokenAddress: string; // Token to buy
   receiver: string; // Receiver of trade proceeds
-  fromAmount: bigint; // Amount to sell
-  toAmount: bigint; // Minimum amount to receive
+  fromTokenAmount: bigint; // Amount to sell
+  toTokenAmount: bigint; // Minimum amount to receive
   validTo: number; // Expiry timestamp (unix seconds)
   appData: string; // Application-specific data (bytes32)
-  kind: OrderKind; // EXACT_IN
+  swapMode: OrderKind; // EXACT_IN
   partiallyFillable: boolean; // Allow partial fills
   commissionInfos: CommissionInfo[]; // Fee configurations
 }
@@ -122,7 +122,7 @@ const order = await sdk.createOrder({
   commissionInfos: [
     {
       feePercent: 10_000_000n, // 1% fee (in 1e9 precision)
-      referAddress: '0x...', // Fee recipient
+      referrerWalletAddress: '0x...', // Fee recipient
       flag: CommissionFlags.FROM_TOKEN_COMMISSION, // Fee from sell token
     },
   ],

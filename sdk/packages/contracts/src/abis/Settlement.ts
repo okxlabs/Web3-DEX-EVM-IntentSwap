@@ -8,7 +8,6 @@ export const SETTLEMENT_ABI = [
   {
     type: 'constructor',
     inputs: [
-      { name: 'authenticator_', type: 'address', internalType: 'contract Authentication' },
       { name: 'tokenApproveProxy_', type: 'address', internalType: 'address' },
     ],
     stateMutability: 'nonpayable',
@@ -18,13 +17,6 @@ export const SETTLEMENT_ABI = [
   { type: 'receive', stateMutability: 'payable' },
 
   // State variables (getters)
-  {
-    type: 'function',
-    name: 'authenticator',
-    inputs: [],
-    outputs: [{ name: '', type: 'address', internalType: 'contract Authentication' }],
-    stateMutability: 'view',
-  },
   {
     type: 'function',
     name: 'tokenApproveProxy',
@@ -70,10 +62,11 @@ export const SETTLEMENT_ABI = [
           { name: 'fromTokenIndex', type: 'uint256', internalType: 'uint256' },
           { name: 'toTokenIndex', type: 'uint256', internalType: 'uint256' },
           { name: 'receiver', type: 'address', internalType: 'address' },
-          { name: 'fromAmount', type: 'uint256', internalType: 'uint256' },
-          { name: 'toAmount', type: 'uint256', internalType: 'uint256' },
+          { name: 'fromTokenAmount', type: 'uint256', internalType: 'uint256' },
+          { name: 'toTokenAmount', type: 'uint256', internalType: 'uint256' },
           { name: 'validTo', type: 'uint32', internalType: 'uint32' },
           { name: 'appData', type: 'bytes32', internalType: 'bytes32' },
+          { name: 'owner', type: 'address', internalType: 'address' },
           { name: 'flags', type: 'uint256', internalType: 'uint256' },
           { name: 'executedAmount', type: 'uint256', internalType: 'uint256' },
           {
@@ -82,7 +75,7 @@ export const SETTLEMENT_ABI = [
             internalType: 'struct OrderLib.CommissionInfo[]',
             components: [
               { name: 'feePercent', type: 'uint256', internalType: 'uint256' },
-              { name: 'referAddress', type: 'address', internalType: 'address' },
+              { name: 'referrerWalletAddress', type: 'address', internalType: 'address' },
               { name: 'flag', type: 'uint256', internalType: 'uint256' },
             ],
           },
@@ -197,8 +190,8 @@ export const SETTLEMENT_ABI = [
       { name: 'owner', type: 'address', indexed: true, internalType: 'address' },
       { name: 'fromTokenAddress', type: 'address', indexed: true, internalType: 'contract IERC20' },
       { name: 'toTokenAddress', type: 'address', indexed: true, internalType: 'contract IERC20' },
-      { name: 'fromAmount', type: 'uint256', indexed: false, internalType: 'uint256' },
-      { name: 'toAmount', type: 'uint256', indexed: false, internalType: 'uint256' },
+      { name: 'fromTokenAmount', type: 'uint256', indexed: false, internalType: 'uint256' },
+      { name: 'toTokenAmount', type: 'uint256', indexed: false, internalType: 'uint256' },
       { name: 'orderUid', type: 'bytes', indexed: false, internalType: 'bytes' },
     ],
     anonymous: false,

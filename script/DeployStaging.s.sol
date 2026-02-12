@@ -4,11 +4,7 @@ pragma solidity 0.8.17;
 import "forge-std/Script.sol";
 import "forge-std/StdJson.sol";
 
-import "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
-import "@openzeppelin/contracts/proxy/transparent/ProxyAdmin.sol";
-
 import "../src/Settlement.sol";
-import "../test/mocks/MockAuthentication.sol";
 import "../test/mocks/TokenApprove.sol";
 import "../test/mocks/TokenApproveProxy.sol";
 
@@ -40,42 +36,23 @@ contract DeployStaging is Script {
         // Configure TokenApproveProxy to point to TokenApprove
         approveProxy.setTokenApprove(address(tokenApprove));
 
-        // Deploy MockAuthentication
-        MockAuthentication auth = new MockAuthentication();
-
-        // Deploy ProxyAdmin for managing the Settlement proxy
-        ProxyAdmin proxyAdmin = new ProxyAdmin();
-
-        // Deploy Settlement implementation
-        Settlement settlementImpl = new Settlement(auth, address(approveProxy));
-
-        // Deploy TransparentUpgradeableProxy with Settlement as implementation
-        // No initialization data needed as Settlement constructor handles setup
-        TransparentUpgradeableProxy settlementProxy = new TransparentUpgradeableProxy(
-            address(settlementImpl),
-            address(proxyAdmin),
-            "" // no initialization call
-        );
-
-        // Get the proxy address as Settlement interface
-        address settlementAddr = address(settlementProxy);
+        // Deploy Settlement (not upgradeable; uses constructor + immutables)
+        Settlement settlement = new Settlement(address(approveProxy));
+        address settlementAddr = address(settlement);
 
         // Allow Settlement proxy to use ApproveProxy
         approveProxy.addProxy(settlementAddr);
 
-        // Add solver to authentication
-        auth.addSolver(solver);
+        // Add solver to Settlement allowlist
+        settlement.addSolver(solver);
 
         vm.stopBroadcast();
 
         // Write deployment addresses to JSON
         string memory outPath = vm.envOr("DEPLOY_OUT", string("deployments/eth_stg.json"));
         string memory obj = "eth_stg";
-        vm.serializeAddress(obj, "auth", address(auth));
         vm.serializeAddress(obj, "tokenApprove", address(tokenApprove));
         vm.serializeAddress(obj, "approveProxy", address(approveProxy));
-        vm.serializeAddress(obj, "proxyAdmin", address(proxyAdmin));
-        vm.serializeAddress(obj, "settlementImpl", address(settlementImpl));
         vm.serializeAddress(obj, "settlement", settlementAddr);
         vm.serializeAddress(obj, "tokenA", WETH);
         vm.serializeAddress(obj, "tokenB", USDT);
@@ -86,12 +63,9 @@ contract DeployStaging is Script {
         vm.writeJson(json, outPath);
 
         console2.log("Deployed (eth_stg):");
-        console2.log("  auth             ", address(auth));
         console2.log("  tokenApprove     ", address(tokenApprove));
         console2.log("  approveProxy     ", address(approveProxy));
-        console2.log("  proxyAdmin       ", address(proxyAdmin));
-        console2.log("  settlementImpl   ", address(settlementImpl));
-        console2.log("  settlement(proxy)", settlementAddr);
+        console2.log("  settlement       ", settlementAddr);
         console2.log("  tokenA (WETH)    ", WETH);
         console2.log("  tokenB (USDT)    ", USDT);
         console2.log("  solver           ", solver);

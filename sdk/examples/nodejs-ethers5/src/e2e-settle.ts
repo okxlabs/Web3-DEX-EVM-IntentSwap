@@ -104,11 +104,11 @@ async function main() {
   const buyAmount = ethers.utils.parseEther('100').toBigInt();
 
   const order = await sdk.buildOrder({
-    kind: OrderKind.EXACT_IN,
+    swapMode: OrderKind.EXACT_IN,
     fromTokenAddress: deployments.tokenA,
     toTokenAddress: deployments.tokenB,
-    fromAmount: sellAmount,
-    toAmount: buyAmount,
+    fromTokenAmount: sellAmount,
+    toTokenAmount: buyAmount,
     // receiver defaults to same-as-owner (address(0)) which matches onchain logic
     commissionInfos: [],
   });
@@ -149,7 +149,7 @@ async function main() {
     const encodedType = encoder.encodeType('Order');
     const typeHash = ethers.utils.id(encodedType);
     const expectedType =
-      'Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromAmount,uint256 toAmount,uint32 validTo,bytes32 appData,bytes32 kind,bool partiallyFillable,CommissionInfo[] commissionInfos)CommissionInfo(uint256 feePercent,address referAddress,uint256 flag)';
+      'Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromTokenAmount,uint256 toTokenAmount,uint32 validTo,bytes32 appData,bytes32 swapMode,bool partiallyFillable,address owner,CommissionInfo[] commissionInfos)CommissionInfo(uint256 feePercent,address referrerWalletAddress,uint256 flag)';
     const expectedTypeHash = ethers.utils.id(expectedType);
     console.log('EIP712 encodeType(Order):', encodedType);
     console.log('EIP712 typeHash(Order):', typeHash);
@@ -167,10 +167,11 @@ async function main() {
       fromTokenIndex: 0,
       toTokenIndex: 1,
       receiver: ethers.constants.AddressZero,
-      fromAmount: ethers.utils.parseEther('100'),
-      toAmount: ethers.utils.parseEther('100'),
+      fromTokenAmount: ethers.utils.parseEther('100'),
+      toTokenAmount: ethers.utils.parseEther('100'),
       validTo: order.validTo,
       appData: order.appData,
+      owner: signedOrder.owner,
       flags: 0, // EXACT_IN + fill-or-kill + EIP712
       executedAmount: ethers.utils.parseEther('100'),
       commissionInfos: [],

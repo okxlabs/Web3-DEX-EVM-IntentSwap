@@ -58,17 +58,17 @@ export const EIP712_DOMAIN = {
  */
 export const ORDER_TYPE_HASH =
   // keccak256(
-  //   "Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromAmount,uint256 toAmount,uint32 validTo,bytes32 appData,bytes32 kind,bool partiallyFillable,CommissionInfo[] commissionInfos)" +
-  //   "CommissionInfo(uint256 feePercent,address referAddress,uint256 flag)"
+  //   "Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromTokenAmount,uint256 toTokenAmount,uint32 validTo,bytes32 appData,bytes32 swapMode,bool partiallyFillable,address owner,CommissionInfo[] commissionInfos)" +
+  //   "CommissionInfo(uint256 feePercent,address referrerWalletAddress,uint256 flag)"
   // )
-  '0xb2590458ce50c1130c86c3cfa141bed69eed8abe20396047f7442b9e2aff5604';
+  '0x5937dd2f18b9a6c51d6ed9c4561c5a57e493cf4208a917911686b977e8381bba';
 
 /**
  * CommissionInfo type hash
  */
 export const COMMISSION_INFO_TYPE_HASH =
-  // keccak256("CommissionInfo(uint256 feePercent,address referAddress,uint256 flag)")
-  '0x86e4a47e657a34596130503b4eb58ca28fed4a6117352b1853d3707f0693f928';
+  // keccak256("CommissionInfo(uint256 feePercent,address referrerWalletAddress,uint256 flag)")
+  '0x383c49be8b10b90a55f1289bd1243f7250baff231facaad7e486d2391903bf5a';
 
 /**
  * Balance mode markers

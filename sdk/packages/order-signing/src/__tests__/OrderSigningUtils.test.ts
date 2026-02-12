@@ -12,6 +12,7 @@ import { ORDER_TYPES } from '../eip712';
 const mockAdapter: Adapter = {
   signTypedData: jest.fn().mockResolvedValue('0x' + '1'.repeat(130)),
   signMessage: jest.fn().mockResolvedValue('0x' + '2'.repeat(130)),
+  signDigest: jest.fn().mockResolvedValue('0x' + '2'.repeat(130)),
   getAddress: jest.fn().mockResolvedValue('0x' + '3'.repeat(40)),
   sendTransaction: jest.fn(),
   call: jest.fn(),
@@ -26,12 +27,13 @@ describe('OrderSigningUtils', () => {
     fromTokenAddress: '0x' + '1'.repeat(40),
     toTokenAddress: '0x' + '2'.repeat(40),
     receiver: '0x' + '3'.repeat(40),
-    fromAmount: 1000000000000000000n, // 1 ETH
-    toAmount: 100000000n, // 100 USDC
+    fromTokenAmount: 1000000000000000000n, // 1 ETH
+    toTokenAmount: 100000000n, // 100 USDC
     validTo: Math.floor(Date.now() / 1000) + 3600,
     appData: '0x' + '0'.repeat(64),
-    kind: OrderKind.EXACT_IN,
+    swapMode: OrderKind.EXACT_IN,
     partiallyFillable: false,
+    owner: '0x' + '3'.repeat(40),
     commissionInfos: [],
   };
 
@@ -69,19 +71,20 @@ describe('OrderSigningUtils', () => {
       expect(message.fromTokenAddress).toBe(testOrder.fromTokenAddress);
       expect(message.toTokenAddress).toBe(testOrder.toTokenAddress);
       expect(message.receiver).toBe(testOrder.receiver);
-      expect(message.fromAmount).toBe(testOrder.fromAmount.toString());
-      expect(message.toAmount).toBe(testOrder.toAmount.toString());
+      expect(message.fromTokenAmount).toBe(testOrder.fromTokenAmount.toString());
+      expect(message.toTokenAmount).toBe(testOrder.toTokenAmount.toString());
       expect(message.validTo).toBe(testOrder.validTo);
       expect(message.appData).toBe(testOrder.appData);
       expect(message.partiallyFillable).toBe(testOrder.partiallyFillable);
+      expect(message.owner).toBe(testOrder.owner);
       expect(Array.isArray(message.commissionInfos)).toBe(true);
     });
 
-    it('should convert kind to bytes32 hash', () => {
+    it('should convert swapMode to bytes32 hash', () => {
       const message = OrderSigningUtils.orderToMessage(testOrder);
 
-      // KIND_EXACTIN hash
-      expect(message.kind).toBe('0x39124995febcd74fadbdf9bbad44826dab79bc9478b4965fd0d2381c0d649b2c');
+      // SWAPMODE_EXACTIN hash
+      expect(message.swapMode).toBe('0x39124995febcd74fadbdf9bbad44826dab79bc9478b4965fd0d2381c0d649b2c');
     });
   });
 

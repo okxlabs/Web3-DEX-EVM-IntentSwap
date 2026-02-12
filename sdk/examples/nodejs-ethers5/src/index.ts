@@ -59,11 +59,11 @@ async function main() {
   // 4. Build an order
   console.log('\n4. Building an order...');
   const order = await sdk.buildOrder({
-    kind: OrderKind.EXACT_IN,
+    swapMode: OrderKind.EXACT_IN,
     fromTokenAddress: WETH_ADDRESS,
     toTokenAddress: USDC_ADDRESS,
-    fromAmount: ethers.utils.parseEther('0.1').toBigInt(), // 0.1 WETH
-    toAmount: ethers.utils.parseUnits('100', 6).toBigInt(), // 100 USDC minimum
+    fromTokenAmount: ethers.utils.parseEther('0.1').toBigInt(), // 0.1 WETH
+    toTokenAmount: ethers.utils.parseUnits('100', 6).toBigInt(), // 100 USDC minimum
     // receiver: wallet.address, // Optional, defaults to signer
     // validTo: Math.floor(Date.now() / 1000) + 3600, // Optional, defaults to 30 min
     // partiallyFillable: false, // Optional, defaults to false
@@ -73,8 +73,8 @@ async function main() {
   console.log('   Order created:');
   console.log(`   - From: ${order.fromTokenAddress}`);
   console.log(`   - To: ${order.toTokenAddress}`);
-  console.log(`   - From Amount: ${order.fromAmount.toString()}`);
-  console.log(`   - To Amount: ${order.toAmount.toString()}`);
+  console.log(`   - From Amount: ${order.fromTokenAmount.toString()}`);
+  console.log(`   - To Amount: ${order.toTokenAmount.toString()}`);
   console.log(`   - Valid To: ${new Date(order.validTo * 1000).toISOString()}`);
 
   // 5. Sign the order
@@ -106,21 +106,21 @@ async function main() {
   // 7. Show how to use with commission fees
   console.log('\n7. Example with commission fees...');
   const orderWithFees = await sdk.buildOrder({
-    kind: OrderKind.EXACT_IN,
+    swapMode: OrderKind.EXACT_IN,
     fromTokenAddress: WETH_ADDRESS,
     toTokenAddress: USDC_ADDRESS,
-    fromAmount: ethers.utils.parseEther('1').toBigInt(),
-    toAmount: ethers.utils.parseUnits('1000', 6).toBigInt(),
+    fromTokenAmount: ethers.utils.parseEther('1').toBigInt(),
+    toTokenAmount: ethers.utils.parseUnits('1000', 6).toBigInt(),
     commissionInfos: [
       {
         feePercent: 10_000_000n, // 1% fee (in 1e9 precision)
-        referAddress: '0x0000000000000000000000000000000000000001', // Fee recipient
+        referrerWalletAddress: '0x0000000000000000000000000000000000000001', // Fee recipient
         flag: 1n << 255n, // FROM_TOKEN_COMMISSION flag
       },
     ],
   });
   console.log('   Order with 1% commission fee created');
-  console.log(`   - Commission recipient: ${orderWithFees.commissionInfos[0].referAddress}`);
+  console.log(`   - Commission recipient: ${orderWithFees.commissionInfos[0].referrerWalletAddress}`);
   console.log(`   - Commission rate: ${Number(orderWithFees.commissionInfos[0].feePercent) / 1e7}%`);
 
   console.log('\n✅ Example completed successfully!');

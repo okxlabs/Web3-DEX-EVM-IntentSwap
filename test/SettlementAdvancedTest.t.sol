@@ -9,7 +9,6 @@ import "../src/libraries/InteractionLib.sol";
 import "../src/libraries/FeeLib.sol";
 import "../src/libraries/SettlementTypes.sol";
 import "./mocks/MockERC20.sol";
-import "./mocks/MockAuthentication.sol";
 import "./mocks/MockTokenApproveProxy.sol";
 
 /// @title Settlement Advanced Test Suite
@@ -39,7 +38,6 @@ contract SettlementAdvancedTest is Test {
     // ============ Contracts ============
 
     Settlement public settlement;
-    MockAuthentication public auth;
     MockTokenApproveProxy public approveProxy;
     MockERC20 public tokenA;
     MockERC20 public tokenB;
@@ -51,10 +49,9 @@ contract SettlementAdvancedTest is Test {
         trader1 = vm.addr(trader1PrivateKey);
         trader2 = vm.addr(trader2PrivateKey);
 
-        auth = new MockAuthentication();
         approveProxy = new MockTokenApproveProxy();
-        settlement = new Settlement(auth, address(approveProxy));
-        auth.addSolver(solver);
+        settlement = new Settlement(address(approveProxy));
+        settlement.addSolver(solver);
 
         tokenA = new MockERC20("Token A", "TKA", 18);
         tokenB = new MockERC20("Token B", "TKB", 18);
@@ -159,17 +156,17 @@ contract SettlementAdvancedTest is Test {
         OrderLib.CommissionInfo[] memory commissions = new OrderLib.CommissionInfo[](3);
         commissions[0] = OrderLib.CommissionInfo({
             feePercent: 10_000_000, // 1%
-            referAddress: referral1,
+            referrerWalletAddress: referral1,
             flag: FROM_TOKEN_COMMISSION
         });
         commissions[1] = OrderLib.CommissionInfo({
             feePercent: 10_000_000, // 1%
-            referAddress: referral2,
+            referrerWalletAddress: referral2,
             flag: FROM_TOKEN_COMMISSION
         });
         commissions[2] = OrderLib.CommissionInfo({
             feePercent: 10_000_000, // 1%
-            referAddress: referral3,
+            referrerWalletAddress: referral3,
             flag: FROM_TOKEN_COMMISSION
         });
 
@@ -203,7 +200,7 @@ contract SettlementAdvancedTest is Test {
         for (uint256 i = 0; i < 4; i++) {
             commissions[i] = OrderLib.CommissionInfo({
                 feePercent: 5_000_000, // 0.5%
-                referAddress: address(uint160(0x3001 + i)),
+                referrerWalletAddress: address(uint160(0x3001 + i)),
                 flag: FROM_TOKEN_COMMISSION
             });
         }
@@ -236,7 +233,7 @@ contract SettlementAdvancedTest is Test {
         OrderLib.CommissionInfo[] memory commissions = new OrderLib.CommissionInfo[](1);
         commissions[0] = OrderLib.CommissionInfo({
             feePercent: COMMISSION_MAX_PERCENT, // 3%
-            referAddress: referral1,
+            referrerWalletAddress: referral1,
             flag: FROM_TOKEN_COMMISSION
         });
 
@@ -265,7 +262,7 @@ contract SettlementAdvancedTest is Test {
         OrderLib.CommissionInfo[] memory commissions = new OrderLib.CommissionInfo[](1);
         commissions[0] = OrderLib.CommissionInfo({
             feePercent: COMMISSION_MAX_PERCENT + 1, // >3%
-            referAddress: referral1,
+            referrerWalletAddress: referral1,
             flag: FROM_TOKEN_COMMISSION
         });
 
@@ -323,7 +320,7 @@ contract SettlementAdvancedTest is Test {
         OrderLib.CommissionInfo[] memory commissions = new OrderLib.CommissionInfo[](1);
         commissions[0] = OrderLib.CommissionInfo({
             feePercent: 10_000_000, // 1%
-            referAddress: referral1,
+            referrerWalletAddress: referral1,
             flag: FROM_TOKEN_COMMISSION
         });
 
@@ -737,8 +734,463 @@ contract SettlementAdvancedTest is Test {
     }
 
     // ============================================================================
+    // SURPLUS FEE EDGE CASE TESTS
+    // ============================================================================
+
+    /// @notice Test that feePercent > 0 with trimReceiver = address(0) reverts
+    function test_settle_revertIfTrimReceiverZeroWithFee() public {
+        IERC20[] memory tokens = new IERC20[](2);
+        tokens[0] = IERC20(address(tokenA));
+        tokens[1] = IERC20(address(tokenB));
+
+        uint256[] memory prices = new uint256[](2);
+        prices[0] = 1 ether;
+        prices[1] = 1 ether;
+
+        TradeLib.Data[] memory trades = new TradeLib.Data[](0);
+
+        InteractionLib.Data[][3] memory interactions;
+        interactions[0] = new InteractionLib.Data[](0);
+        interactions[1] = new InteractionLib.Data[](0);
+        interactions[2] = new InteractionLib.Data[](0);
+
+        // feePercent > 0 but trimReceiver = address(0) — must revert
+        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
+            feePercent: 100_000_000, // 10%
+            trimReceiver: address(0),
+            flag: 0
+        });
+
+        vm.prank(solver);
+        vm.expectRevert("trimReceiver required");
+        settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
+    }
+
+    /// @notice Test that feePercent = 0 with trimReceiver = address(0) is valid
+    function test_settle_zeroFeeWithZeroTrimReceiver_succeeds() public {
+        IERC20[] memory tokens = new IERC20[](2);
+        tokens[0] = IERC20(address(tokenA));
+        tokens[1] = IERC20(address(tokenB));
+
+        uint256[] memory prices = new uint256[](2);
+        prices[0] = 1 ether;
+        prices[1] = 1 ether;
+
+        TradeLib.Data[] memory trades = new TradeLib.Data[](1);
+        trades[0] = _createBasicTrade(trader1PrivateKey, 0, 1, 100 ether, 100 ether);
+
+        InteractionLib.Data[][3] memory interactions;
+        interactions[0] = new InteractionLib.Data[](0);
+        interactions[1] = new InteractionLib.Data[](0);
+        interactions[2] = new InteractionLib.Data[](0);
+
+        // feePercent = 0, trimReceiver = address(0) — should be fine
+        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
+            feePercent: 0,
+            trimReceiver: address(0),
+            flag: 0
+        });
+
+        vm.prank(solver);
+        settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
+        // No revert means success
+    }
+
+    /// @notice Test 0.98% cap triggers when surplus is much larger than volume
+    function test_settle_surplusTrimCapTriggered() public {
+        // Settlement has 20000 tokenB. Trade toGross = 100 ether.
+        // After payout of 100 ether, surplus = 19900 ether.
+        // trimTotal uncapped = 19900 * 50% = 9950 ether
+        // trimCap = 100 * 0.98% = 0.98 ether
+        // Since 9950 >> 0.98, cap MUST trigger.
+
+        IERC20[] memory tokens = new IERC20[](2);
+        tokens[0] = IERC20(address(tokenA));
+        tokens[1] = IERC20(address(tokenB));
+
+        uint256[] memory prices = new uint256[](2);
+        prices[0] = 1 ether;
+        prices[1] = 1 ether;
+
+        TradeLib.Data[] memory trades = new TradeLib.Data[](1);
+        trades[0] = _createBasicTrade(trader1PrivateKey, 0, 1, 100 ether, 100 ether);
+
+        InteractionLib.Data[][3] memory interactions;
+        interactions[0] = new InteractionLib.Data[](0);
+        interactions[1] = new InteractionLib.Data[](0);
+        interactions[2] = new InteractionLib.Data[](0);
+
+        // 50% surplus fee (max allowed)
+        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
+            feePercent: 500_000_000, // 50%
+            trimReceiver: trimReceiver,
+            flag: 0
+        });
+
+        uint256 trimBefore = tokenB.balanceOf(trimReceiver);
+        uint256 traderBefore = tokenB.balanceOf(trader1);
+
+        vm.prank(solver);
+        settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
+
+        uint256 trimReceived = tokenB.balanceOf(trimReceiver) - trimBefore;
+        uint256 traderReceived = tokenB.balanceOf(trader1) - traderBefore;
+
+        // The cap should be 0.98% of toGross (100 ether)
+        uint256 expectedCap = (100 ether * 9_800_000) / 1e9; // 0.98 ether
+        assertEq(trimReceived, expectedCap, "trimReceiver should receive exactly the 0.98% cap");
+
+        // Surplus = 19900, user gets: 100 (payout) + 19900 - 0.98 (surplus - fee)
+        uint256 surplus = 20000 ether - 100 ether; // 19900
+        assertEq(traderReceived, 100 ether + surplus - expectedCap, "trader should receive payout + surplus - capped fee");
+
+        // Settlement drained
+        assertEq(tokenB.balanceOf(address(settlement)), 0, "settlement should be drained");
+    }
+
+    /// @notice Test that when surplus fee < cap, actual fee is less than cap (no overcollection)
+    function test_settle_surplusFeeUnderCap() public {
+        // Trade: sell 100 tokenA for 100 tokenB (payout = 100)
+        // Settlement has 20000 tokenB, surplus = 19900
+        // With a 0.001% fee: trimTotal = 19900 * 0.001% = 0.0199 ether
+        // trimCap = 100 * 0.98% = 0.98 ether
+        // Since 0.0199 < 0.98, cap does NOT trigger.
+
+        IERC20[] memory tokens = new IERC20[](2);
+        tokens[0] = IERC20(address(tokenA));
+        tokens[1] = IERC20(address(tokenB));
+
+        uint256[] memory prices = new uint256[](2);
+        prices[0] = 1 ether;
+        prices[1] = 1 ether;
+
+        TradeLib.Data[] memory trades = new TradeLib.Data[](1);
+        trades[0] = _createBasicTrade(trader1PrivateKey, 0, 1, 100 ether, 100 ether);
+
+        InteractionLib.Data[][3] memory interactions;
+        interactions[0] = new InteractionLib.Data[](0);
+        interactions[1] = new InteractionLib.Data[](0);
+        interactions[2] = new InteractionLib.Data[](0);
+
+        // Very small fee: 0.001% = 10_000 in 1e9 precision
+        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
+            feePercent: 10_000, // 0.001%
+            trimReceiver: trimReceiver,
+            flag: 0
+        });
+
+        uint256 trimBefore = tokenB.balanceOf(trimReceiver);
+
+        vm.prank(solver);
+        settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
+
+        uint256 trimReceived = tokenB.balanceOf(trimReceiver) - trimBefore;
+        uint256 surplus = 20000 ether - 100 ether; // 19900
+        uint256 expectedFee = (surplus * 10_000) / 1e9; // 0.000199 ether
+        uint256 cap = (100 ether * 9_800_000) / 1e9; // 0.98 ether
+
+        // Fee should be the uncapped amount (since it's below cap)
+        assertEq(trimReceived, expectedFee, "trimReceiver should receive uncapped fee");
+        assertLt(trimReceived, cap, "fee should be below the 0.98% cap");
+    }
+
+    /// @notice Test surplus = 0 with feePercent > 0 (no surplus to distribute)
+    function test_settle_zeroSurplusWithPositiveFeePercent() public {
+        // Use a fresh token to avoid the default 20000 balance
+        MockERC20 freshTokenB = new MockERC20("Fresh B", "FTB", 18);
+
+        IERC20[] memory tokens = new IERC20[](2);
+        tokens[0] = IERC20(address(tokenA));
+        tokens[1] = IERC20(address(freshTokenB));
+
+        uint256[] memory prices = new uint256[](2);
+        prices[0] = 1 ether;
+        prices[1] = 1 ether;
+
+        // Mint exactly 100 ether to settlement (matches payout exactly, zero surplus)
+        freshTokenB.mint(address(settlement), 100 ether);
+
+        TradeLib.Data[] memory trades = new TradeLib.Data[](1);
+        trades[0] = _createTradeWithCustomBuyToken(trader1PrivateKey, 0, 1, 100 ether, 100 ether, freshTokenB);
+
+        InteractionLib.Data[][3] memory interactions;
+        interactions[0] = new InteractionLib.Data[](0);
+        interactions[1] = new InteractionLib.Data[](0);
+        interactions[2] = new InteractionLib.Data[](0);
+
+        // 50% surplus fee configured, but there should be zero surplus
+        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
+            feePercent: 500_000_000, // 50%
+            trimReceiver: trimReceiver,
+            flag: 0
+        });
+
+        uint256 trimBefore = freshTokenB.balanceOf(trimReceiver);
+        uint256 traderBefore = freshTokenB.balanceOf(trader1);
+
+        vm.prank(solver);
+        settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
+
+        // trimReceiver gets nothing (no surplus)
+        assertEq(freshTokenB.balanceOf(trimReceiver) - trimBefore, 0, "trimReceiver should get nothing when surplus=0");
+        // trader gets exactly the payout amount
+        assertEq(
+            freshTokenB.balanceOf(trader1) - traderBefore, 100 ether, "trader should get exact payout when surplus=0"
+        );
+        // Settlement drained
+        assertEq(freshTokenB.balanceOf(address(settlement)), 0, "settlement should be drained");
+    }
+
+    /// @notice Test ETH (BUY_ETH_ADDRESS) as toToken with surplus distribution
+    function test_settle_ethSurplusDistribution() public {
+        address BUY_ETH = 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE;
+
+        IERC20[] memory tokens = new IERC20[](2);
+        tokens[0] = IERC20(address(tokenA));
+        tokens[1] = IERC20(BUY_ETH);
+
+        uint256[] memory prices = new uint256[](2);
+        prices[0] = 1 ether;
+        prices[1] = 1 ether;
+
+        // Fund settlement with ETH (payout 100 + surplus 10)
+        vm.deal(address(settlement), 110 ether);
+
+        TradeLib.Data[] memory trades = new TradeLib.Data[](1);
+        trades[0] = _createTradeWithCustomBuyToken(trader1PrivateKey, 0, 1, 100 ether, 100 ether, IERC20(BUY_ETH));
+
+        InteractionLib.Data[][3] memory interactions;
+        interactions[0] = new InteractionLib.Data[](0);
+        interactions[1] = new InteractionLib.Data[](0);
+        interactions[2] = new InteractionLib.Data[](0);
+
+        // 50% surplus fee
+        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
+            feePercent: 500_000_000, // 50%
+            trimReceiver: trimReceiver,
+            flag: 0
+        });
+
+        uint256 trimEthBefore = trimReceiver.balance;
+        uint256 traderEthBefore = trader1.balance;
+
+        vm.prank(solver);
+        settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
+
+        // Surplus = 10 ether, trimTotal = 10 * 50% = 5 ether
+        // Cap = 100 * 0.98% = 0.98 ether
+        // Since 5 > 0.98, cap applies
+        uint256 expectedCap = (100 ether * 9_800_000) / 1e9; // 0.98 ether
+        uint256 trimEthReceived = trimReceiver.balance - trimEthBefore;
+        uint256 traderEthReceived = trader1.balance - traderEthBefore;
+
+        assertEq(trimEthReceived, expectedCap, "trimReceiver should receive capped ETH fee");
+        // trader receives: payout (100) + surplus (10) - fee (0.98) = 109.02
+        assertEq(
+            traderEthReceived, 100 ether + 10 ether - expectedCap, "trader should receive ETH payout + surplus - fee"
+        );
+        // Settlement drained
+        assertEq(address(settlement).balance, 0, "settlement should have no ETH left");
+    }
+
+    /// @notice Test surplus distribution with multiple users — verifies pro-rata + trim cap
+    function test_settle_surplusMultiUserWithTrimCap() public {
+        // Two users buying tokenB. Settlement has large surplus.
+        // trader1: 100 ether payout, trader2: 200 ether payout
+        // total toGross = 300, total payout base = 300
+        // surplus = 20000 - 300 = 19700
+        // trimTotal uncapped = 19700 * 50% = 9850
+        // trimCap = 300 * 0.98% = 2.94 ether
+        // cap triggers.
+
+        IERC20[] memory tokens = new IERC20[](2);
+        tokens[0] = IERC20(address(tokenA));
+        tokens[1] = IERC20(address(tokenB));
+
+        uint256[] memory prices = new uint256[](2);
+        prices[0] = 1 ether;
+        prices[1] = 1 ether;
+
+        TradeLib.Data[] memory trades = new TradeLib.Data[](2);
+        trades[0] = _createBasicTrade(trader1PrivateKey, 0, 1, 100 ether, 100 ether);
+        trades[1] = _createBasicTrade(trader2PrivateKey, 0, 1, 200 ether, 200 ether);
+
+        InteractionLib.Data[][3] memory interactions;
+        interactions[0] = new InteractionLib.Data[](0);
+        interactions[1] = new InteractionLib.Data[](0);
+        interactions[2] = new InteractionLib.Data[](0);
+
+        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
+            feePercent: 500_000_000, // 50%
+            trimReceiver: trimReceiver,
+            flag: 0
+        });
+
+        uint256 trimBefore = tokenB.balanceOf(trimReceiver);
+        uint256 trader1Before = tokenB.balanceOf(trader1);
+        uint256 trader2Before = tokenB.balanceOf(trader2);
+
+        vm.prank(solver);
+        settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
+
+        uint256 trimReceived = tokenB.balanceOf(trimReceiver) - trimBefore;
+        uint256 trader1Received = tokenB.balanceOf(trader1) - trader1Before;
+        uint256 trader2Received = tokenB.balanceOf(trader2) - trader2Before;
+
+        // sumToGross = 100 + 200 = 300 ether
+        uint256 expectedCap = (300 ether * 9_800_000) / 1e9; // 2.94 ether
+        assertEq(trimReceived, expectedCap, "trimReceiver should receive 0.98% cap of total volume");
+
+        // Total surplus distributed to users = 19700 - 2.94
+        uint256 surplus = 20000 ether - 300 ether;
+        uint256 userTotal = surplus - expectedCap;
+
+        // All tokens distributed
+        uint256 totalDistributed = trader1Received + trader2Received;
+        assertEq(totalDistributed, 300 ether + userTotal, "total received should be payouts + user surplus");
+
+        // Pro-rata check: trader1/trader2 ≈ 100/200 = 1/2
+        assertApproxEqRel(trader1Received * 2, trader2Received, 0.001e18, "surplus should be distributed pro-rata");
+
+        // Settlement drained
+        assertEq(tokenB.balanceOf(address(settlement)), 0, "settlement should be drained");
+    }
+
+    /// @notice Test surplus cap is applied per order (not per batch)
+    /// @dev Constructs two trades with the same toToken:
+    /// - trade1: toGross=100, base payout=100 (no toToken fees)
+    /// - trade2: toGross=10000, base payout=100 (99% toToken solver fee)
+    /// Fund settlement so that token surplus after payouts is exactly 100.
+    ///
+    /// Old (batch-cap) behavior: uncapped trim = 100 * 50% = 50, and total cap = 10100 * 0.98% = 98.98 => no cap.
+    /// New (per-order cap) behavior:
+    /// - allocate surplus pro-rata by base: 50 / 50
+    /// - trade1 fee capped at 100 * 0.98% = 0.98
+    /// - trade2 fee uncapped at 50 * 50% = 25
+    /// => total trim = 25.98 (less than 50)
+    function test_settle_surplusTrimCapIsPerOrderNotBatch() public {
+        // Use a fresh buy token to avoid interference with default balances.
+        MockERC20 freshTokenB = new MockERC20("Fresh B", "FTB", 18);
+
+        IERC20[] memory tokens = new IERC20[](2);
+        tokens[0] = IERC20(address(tokenA));
+        tokens[1] = IERC20(address(freshTokenB));
+
+        uint256[] memory prices = new uint256[](2);
+        prices[0] = 1 ether;
+        prices[1] = 1 ether;
+
+        // Fund settlement:
+        // Total toGross across trades = 100 + 10000 = 10100.
+        // Leave a surplus of exactly 100 after executing all payouts (including solver fee).
+        freshTokenB.mint(address(settlement), 10_200 ether);
+
+        TradeLib.Data[] memory trades = new TradeLib.Data[](2);
+        trades[0] = _createTradeWithCustomBuyToken(trader1PrivateKey, 0, 1, 100 ether, 100 ether, freshTokenB);
+        // Very loose limit price so that user payout can be as low as 100 even with huge toGross.
+        trades[1] = _createTradeWithCustomBuyToken(trader2PrivateKey, 0, 1, 10_000 ether, 100 ether, freshTokenB);
+
+        // Make trade2 pay a 99% solver fee on toToken (reduces base payout from 10,000 to 100).
+        trades[1].solverFeeInfo = TradeLib.SolverFeeInfo({
+            feePercent: 990_000_000, // 99%
+            solverAddr: solver,
+            flag: FeeLib.TO_TOKEN_COMMISSION
+        });
+
+        InteractionLib.Data[][3] memory interactions;
+        interactions[0] = new InteractionLib.Data[](0);
+        interactions[1] = new InteractionLib.Data[](0);
+        interactions[2] = new InteractionLib.Data[](0);
+
+        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
+            feePercent: 500_000_000, // 50%
+            trimReceiver: trimReceiver,
+            flag: 0
+        });
+
+        uint256 trimBefore = freshTokenB.balanceOf(trimReceiver);
+        uint256 trader1Before = freshTokenB.balanceOf(trader1);
+        uint256 trader2Before = freshTokenB.balanceOf(trader2);
+
+        vm.prank(solver);
+        settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
+
+        uint256 trimReceived = freshTokenB.balanceOf(trimReceiver) - trimBefore;
+        uint256 trader1Received = freshTokenB.balanceOf(trader1) - trader1Before;
+        uint256 trader2Received = freshTokenB.balanceOf(trader2) - trader2Before;
+
+        // Per-order caps:
+        uint256 cap1 = (100 ether * 9_800_000) / 1e9; // 0.98
+        uint256 fee2 = (50 ether * 500_000_000) / 1e9; // 25
+        uint256 expectedTrim = cap1 + fee2; // 25.98
+        assertEq(trimReceived, expectedTrim, "trimReceiver should receive per-order capped fee");
+
+        // Surplus is 100. Allocated 50/50 by base payout. User shares:
+        // trader1: 100 payout + (50 - cap1)
+        // trader2: 100 payout + (50 - 25)
+        assertEq(trader1Received, 100 ether + 50 ether - cap1, "trader1 should receive payout + per-order surplus share");
+        assertEq(trader2Received, 100 ether + 25 ether, "trader2 should receive payout + per-order surplus share");
+
+        // Settlement drained
+        assertEq(freshTokenB.balanceOf(address(settlement)), 0, "settlement should be drained");
+    }
+
+    // ============================================================================
+    // CROSS-USER CONTAMINATION TESTS
+    // ============================================================================
+
+    // ============================================================================
     // HELPER FUNCTIONS
     // ============================================================================
+
+    /// @dev Creates a trade with a custom buy token (for fresh token and ETH tests)
+    function _createTradeWithCustomBuyToken(
+        uint256 privateKey,
+        uint256 fromTokenIndex,
+        uint256 toTokenIndex,
+        uint256 sellAmount,
+        uint256 buyAmount,
+        IERC20 buyToken
+    ) internal view returns (TradeLib.Data memory trade) {
+        trade.fromTokenIndex = fromTokenIndex;
+        trade.toTokenIndex = toTokenIndex;
+        trade.receiver = address(0);
+        trade.fromTokenAmount = sellAmount;
+        trade.toTokenAmount = buyAmount;
+        trade.validTo = uint32(block.timestamp + 1 hours);
+        trade.appData = bytes32(0);
+        trade.owner = address(0);
+        trade.flags = 0;
+        trade.executedAmount = sellAmount;
+        trade.commissionInfos = new OrderLib.CommissionInfo[](0);
+        trade.solverFeeInfo = TradeLib.SolverFeeInfo(0, address(0), 0);
+        trade.signature = _signOrderWithCustomTokens(trade, privateKey, IERC20(address(tokenA)), buyToken);
+    }
+
+    /// @dev Signs order with arbitrary from/to token addresses
+    function _signOrderWithCustomTokens(
+        TradeLib.Data memory trade,
+        uint256 privateKey,
+        IERC20 fromToken,
+        IERC20 toToken
+    ) internal view returns (bytes memory) {
+        OrderLib.Data memory order;
+        order.fromTokenAddress = fromToken;
+        order.toTokenAddress = toToken;
+        order.receiver = trade.receiver;
+        order.fromTokenAmount = trade.fromTokenAmount;
+        order.toTokenAmount = trade.toTokenAmount;
+        order.validTo = trade.validTo;
+        order.appData = trade.appData;
+        order.swapMode = OrderLib.SWAPMODE_EXACTIN;
+        order.partiallyFillable = (trade.flags & 0x02) != 0;
+        order.owner = address(0);
+        order.commissionInfos = trade.commissionInfos;
+
+        bytes32 orderHash = OrderLib.hash(order, settlement.domainSeparator());
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(privateKey, orderHash);
+        return abi.encodePacked(r, s, v);
+    }
 
     /// @dev Creates a trade with specific fromToken (for multi-fromToken tests)
     function _createTradeWithFromToken(
@@ -751,10 +1203,11 @@ contract SettlementAdvancedTest is Test {
         trade.fromTokenIndex = fromTokenIndex;
         trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.fromAmount = sellAmount;
-        trade.toAmount = buyAmount;
+        trade.fromTokenAmount = sellAmount;
+        trade.toTokenAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
+        trade.owner = address(0);
         trade.flags = 0;
         trade.executedAmount = sellAmount;
         trade.commissionInfos = new OrderLib.CommissionInfo[](0);
@@ -777,12 +1230,13 @@ contract SettlementAdvancedTest is Test {
             ? IERC20(address(tokenA))
             : toTokenIndex == 1 ? IERC20(address(tokenB)) : IERC20(address(tokenC));
         order.receiver = trade.receiver;
-        order.fromAmount = trade.fromAmount;
-        order.toAmount = trade.toAmount;
+        order.fromTokenAmount = trade.fromTokenAmount;
+        order.toTokenAmount = trade.toTokenAmount;
         order.validTo = trade.validTo;
         order.appData = trade.appData;
-        order.kind = OrderLib.KIND_EXACTIN;
+        order.swapMode = OrderLib.SWAPMODE_EXACTIN;
         order.partiallyFillable = (trade.flags & 0x02) != 0;
+        order.owner = address(0);
         order.commissionInfos = trade.commissionInfos;
 
         bytes32 orderHash = OrderLib.hash(order, settlement.domainSeparator());
@@ -811,10 +1265,11 @@ contract SettlementAdvancedTest is Test {
         trade.fromTokenIndex = fromTokenIndex;
         trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.fromAmount = sellAmount;
-        trade.toAmount = buyAmount;
+        trade.fromTokenAmount = sellAmount;
+        trade.toTokenAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
+        trade.owner = address(0);
         trade.flags = 0;
         trade.executedAmount = sellAmount;
         trade.commissionInfos = new OrderLib.CommissionInfo[](0);
@@ -845,10 +1300,13 @@ contract SettlementAdvancedTest is Test {
         trade.fromTokenIndex = fromTokenIndex;
         trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.fromAmount = sellAmount;
-        trade.toAmount = buyAmount;
+        trade.fromTokenAmount = sellAmount;
+        // `toTokenAmount` is the minimum amount the user must receive for THIS execution.
+        // For partial fills, this must be proportional to `executedAmount`.
+        trade.toTokenAmount = (buyAmount * executedAmount) / sellAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
+        trade.owner = address(0);
         trade.flags = 0x02; // partiallyFillable = true
         trade.executedAmount = executedAmount;
         trade.commissionInfos = new OrderLib.CommissionInfo[](0);
@@ -867,10 +1325,11 @@ contract SettlementAdvancedTest is Test {
         trade.fromTokenIndex = fromTokenIndex;
         trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.fromAmount = sellAmount;
-        trade.toAmount = buyAmount;
+        trade.fromTokenAmount = sellAmount;
+        trade.toTokenAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
+        trade.owner = address(0);
         trade.flags = 0;
         trade.executedAmount = sellAmount;
         trade.commissionInfos = commissions;
@@ -892,10 +1351,11 @@ contract SettlementAdvancedTest is Test {
         trade.fromTokenIndex = fromTokenIndex;
         trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.fromAmount = sellAmount;
-        trade.toAmount = buyAmount;
+        trade.fromTokenAmount = sellAmount;
+        trade.toTokenAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
+        trade.owner = address(0);
         trade.flags = 0;
         trade.executedAmount = sellAmount;
         trade.commissionInfos = commissions;
@@ -916,10 +1376,16 @@ contract SettlementAdvancedTest is Test {
         trade.fromTokenIndex = fromTokenIndex;
         trade.toTokenIndex = toTokenIndex;
         trade.receiver = address(0);
-        trade.fromAmount = sellAmount;
-        trade.toAmount = buyAmount;
+        trade.fromTokenAmount = sellAmount;
+        // `toTokenAmount` is the minimum amount the user must receive after fees.
+        uint256 minToAmount = buyAmount;
+        if ((flag & TO_TOKEN_COMMISSION) != 0) {
+            minToAmount = buyAmount - (buyAmount * feePercent) / 1e9;
+        }
+        trade.toTokenAmount = minToAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
+        trade.owner = address(0);
         trade.flags = 0;
         trade.executedAmount = sellAmount;
         trade.commissionInfos = new OrderLib.CommissionInfo[](0);
@@ -932,12 +1398,13 @@ contract SettlementAdvancedTest is Test {
         order.fromTokenAddress = IERC20(address(tokenA));
         order.toTokenAddress = IERC20(address(tokenB));
         order.receiver = trade.receiver;
-        order.fromAmount = trade.fromAmount;
-        order.toAmount = trade.toAmount;
+        order.fromTokenAmount = trade.fromTokenAmount;
+        order.toTokenAmount = trade.toTokenAmount;
         order.validTo = trade.validTo;
         order.appData = trade.appData;
-        order.kind = OrderLib.KIND_EXACTIN;
+        order.swapMode = OrderLib.SWAPMODE_EXACTIN;
         order.partiallyFillable = (trade.flags & 0x02) != 0;
+        order.owner = address(0);
         order.commissionInfos = trade.commissionInfos;
 
         bytes32 orderHash = OrderLib.hash(order, settlement.domainSeparator());
@@ -954,12 +1421,13 @@ contract SettlementAdvancedTest is Test {
         order.fromTokenAddress = IERC20(address(tokenA));
         order.toTokenAddress = toTokenIndex == 2 ? IERC20(address(tokenC)) : IERC20(address(tokenB));
         order.receiver = trade.receiver;
-        order.fromAmount = trade.fromAmount;
-        order.toAmount = trade.toAmount;
+        order.fromTokenAmount = trade.fromTokenAmount;
+        order.toTokenAmount = trade.toTokenAmount;
         order.validTo = trade.validTo;
         order.appData = trade.appData;
-        order.kind = OrderLib.KIND_EXACTIN;
+        order.swapMode = OrderLib.SWAPMODE_EXACTIN;
         order.partiallyFillable = (trade.flags & 0x02) != 0;
+        order.owner = address(0);
         order.commissionInfos = trade.commissionInfos;
 
         bytes32 orderHash = OrderLib.hash(order, settlement.domainSeparator());

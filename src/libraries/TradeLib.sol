@@ -22,10 +22,11 @@ library TradeLib {
         uint256 fromTokenIndex;
         uint256 toTokenIndex;
         address receiver;
-        uint256 fromAmount;
-        uint256 toAmount;
+        uint256 fromTokenAmount;
+        uint256 toTokenAmount;
         uint32 validTo;
         bytes32 appData;
+        address owner;
         uint256 flags;
         uint256 executedAmount;
         OrderLib.CommissionInfo[] commissionInfos;
@@ -47,12 +48,13 @@ library TradeLib {
         order.fromTokenAddress = tokens[trade.fromTokenIndex];
         order.toTokenAddress = tokens[trade.toTokenIndex];
         order.receiver = trade.receiver;
-        order.fromAmount = trade.fromAmount;
-        order.toAmount = trade.toAmount;
+        order.fromTokenAmount = trade.fromTokenAmount;
+        order.toTokenAmount = trade.toTokenAmount;
         order.validTo = trade.validTo;
         order.appData = trade.appData;
+        order.owner = trade.owner;
         order.commissionInfos = copyCommissionInfos(trade.commissionInfos);
-        (order.kind, order.partiallyFillable, signingScheme) = extractFlags(trade.flags);
+        (order.swapMode, order.partiallyFillable, signingScheme) = extractFlags(trade.flags);
     }
 
     /// @dev Decodes trade flags.
@@ -71,7 +73,7 @@ library TradeLib {
     /// ----+----------+-------+---+-------+---+---+
     ///     | reserved | *   * | * | *   * | * | * |
     ///                  |   |   |   |   |   |   |
-    ///                  |   |   |   |   |   |   +---- order kind bit, 0 for a sell order
+    ///                  |   |   |   |   |   |   +---- order swapMode bit, 0 for exactIn
     ///                  |   |   |   |   |   |         and 1 for a buy order
     ///                  |   |   |   |   |   |
     ///                  |   |   |   |   |   +-------- order fill bit, 0 for fill-or-kill
@@ -95,11 +97,11 @@ library TradeLib {
     function extractFlags(uint256 flags)
         internal
         pure
-        returns (bytes32 kind, bool partiallyFillable, Signing.Scheme signingScheme)
+        returns (bytes32 swapMode, bool partiallyFillable, Signing.Scheme signingScheme)
     {
         // NOTE: Only exactIn orders are supported by the current design.
         require(flags & 0x01 == 0, "only exactIn supported");
-        kind = OrderLib.KIND_EXACTIN;
+        swapMode = OrderLib.SWAPMODE_EXACTIN;
         partiallyFillable = flags & 0x02 != 0;
 
         // NOTE: Take advantage of the fact that Solidity will revert if the

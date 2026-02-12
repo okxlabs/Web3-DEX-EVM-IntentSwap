@@ -4,14 +4,14 @@
  */
 
 /**
- * Order kind - exactIn only
+ * Swap mode - exactIn only
  */
 export enum OrderKind {
   EXACT_IN = 'exactIn',
 }
 
 /**
- * Order kind as bytes32 hash (matching Solidity constants)
+ * Swap mode as bytes32 hash (matching Solidity constants)
  * keccak256("exactIn")
  */
 export const ORDER_KIND_HASH = {
@@ -60,7 +60,7 @@ export interface CommissionInfo {
   /** Commission rate in 1e9 precision (decimal 9). Max 3% total per order */
   feePercent: bigint;
   /** Commission receiver address */
-  referAddress: string;
+  referrerWalletAddress: string;
   /** Compact bitmask (direction + fund-flow + offchain labels) */
   flag: bigint;
 }
@@ -77,17 +77,24 @@ export interface Order {
   /** Receiver of trade proceeds (address(0) = same as owner) */
   receiver: string;
   /** Amount of fromToken to sell */
-  fromAmount: bigint;
+  fromTokenAmount: bigint;
   /** Minimum amount of toToken to receive */
-  toAmount: bigint;
+  toTokenAmount: bigint;
   /** Order expiry timestamp (unix seconds) */
   validTo: number;
   /** Application-specific data (bytes32) */
   appData: string;
-  /** Order kind - sell or buy */
-  kind: OrderKind;
+  /** Swap mode (exactIn only in current protocol) */
+  swapMode: OrderKind;
   /** Whether order can be partially filled */
   partiallyFillable: boolean;
+  /**
+   * Declared owner of the order.
+   *
+   * - For EOA signing schemes, this may be set to the signer address (recommended) or the zero address.
+   * - For EIP-1271, this MUST be set to the smart contract wallet address.
+   */
+  owner: string;
   /** Commission configurations */
   commissionInfos: CommissionInfo[];
 }
@@ -99,12 +106,13 @@ export interface OrderForSigning {
   fromTokenAddress: string;
   toTokenAddress: string;
   receiver: string;
-  fromAmount: string;
-  toAmount: string;
+  fromTokenAmount: string;
+  toTokenAmount: string;
   validTo: number;
   appData: string;
-  kind: string;
+  swapMode: string;
   partiallyFillable: boolean;
+  owner: string;
   commissionInfos: CommissionInfoForSigning[];
 }
 
@@ -113,7 +121,7 @@ export interface OrderForSigning {
  */
 export interface CommissionInfoForSigning {
   feePercent: string;
-  referAddress: string;
+  referrerWalletAddress: string;
   flag: string;
 }
 
@@ -142,14 +150,14 @@ export interface Trade {
   /** Receiver of trade proceeds */
   receiver: string;
   /** Amount of fromToken */
-  fromAmount: bigint;
+  fromTokenAmount: bigint;
   /** Amount of toToken */
-  toAmount: bigint;
+  toTokenAmount: bigint;
   /** Order expiry timestamp */
   validTo: number;
   /** Application-specific data */
   appData: string;
-  /** Encoded flags (kind, partiallyFillable, signingScheme) */
+  /** Encoded flags (swapMode, partiallyFillable, signingScheme) */
   flags: bigint;
   /** Executed amount for partial fills */
   executedAmount: bigint;
@@ -190,17 +198,24 @@ export interface OrderParameters {
   /** Receiver of trade proceeds (optional, defaults to signer) */
   receiver?: string;
   /** Amount of fromToken to sell */
-  fromAmount: bigint;
+  fromTokenAmount: bigint;
   /** Minimum amount of toToken to receive */
-  toAmount: bigint;
+  toTokenAmount: bigint;
   /** Order expiry timestamp (optional, defaults to 30 minutes) */
   validTo?: number;
   /** Application-specific data (optional) */
   appData?: string;
-  /** Order kind (optional, defaults to SELL) */
-  kind?: OrderKind;
+  /** Swap mode (optional, defaults to exactIn) */
+  swapMode?: OrderKind;
   /** Whether order can be partially filled (optional, defaults to false) */
   partiallyFillable?: boolean;
+  /**
+   * Declared owner of the order (optional).
+   *
+   * - If omitted, defaults to the connected signer address.
+   * - For EIP-1271 orders, you should set this to the smart contract wallet address.
+   */
+  owner?: string;
   /** Commission configurations (optional) */
   commissionInfos?: CommissionInfo[];
 }

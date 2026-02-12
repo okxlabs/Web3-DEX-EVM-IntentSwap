@@ -39,12 +39,13 @@ async function advancedExample() {
     fromTokenAddress: '0xfff9976782d46cc05630d1f6ebab18b2324d6b14',
     toTokenAddress: '0x0625afb445c3b6b7b929342a04a22599fd5dbb59',
     receiver: wallet.address,
-    fromAmount: ethers.utils.parseEther('0.1').toBigInt(),
-    toAmount: ethers.utils.parseUnits('100', 6).toBigInt(),
+    fromTokenAmount: ethers.utils.parseEther('0.1').toBigInt(),
+    toTokenAmount: ethers.utils.parseUnits('100', 6).toBigInt(),
     validTo: Math.floor(Date.now() / 1000) + 3600,
     appData: '0x' + '0'.repeat(64),
-    kind: OrderKind.EXACT_IN,
+    swapMode: OrderKind.EXACT_IN,
     partiallyFillable: false,
+    owner: wallet.address,
     commissionInfos: [],
   };
 
@@ -101,10 +102,11 @@ async function advancedExample() {
     fromTokenIndex: 0,
     toTokenIndex: 1,
     receiver: wallet.address,
-    fromAmount: order.fromAmount.toString(),
-    toAmount: order.toAmount.toString(),
+    fromTokenAmount: order.fromTokenAmount.toString(),
+    toTokenAmount: order.toTokenAmount.toString(),
     validTo: order.validTo,
     appData: order.appData,
+    owner: order.owner,
     flags: 0, // EXACT_IN + fill-or-kill + EIP712
     executedAmount: 0,
     commissionInfos: [],
@@ -142,11 +144,11 @@ async function preSignWorkflow() {
 
   // 1. Create an order
   const order = await sdk.buildOrder({
-    kind: OrderKind.EXACT_IN,
+    swapMode: OrderKind.EXACT_IN,
     fromTokenAddress: '0xfff9976782d46cc05630d1f6ebab18b2324d6b14',
     toTokenAddress: '0x0625afb445c3b6b7b929342a04a22599fd5dbb59',
-    fromAmount: BigInt('100000000000000000'), // 0.1 ETH
-    toAmount: BigInt('100000000'), // 100 USDC
+    fromTokenAmount: BigInt('100000000000000000'), // 0.1 ETH
+    toTokenAmount: BigInt('100000000'), // 100 USDC
   });
 
   console.log('1. Order created');
