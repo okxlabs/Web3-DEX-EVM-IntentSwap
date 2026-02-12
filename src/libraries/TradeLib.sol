@@ -59,14 +59,15 @@ library TradeLib {
 
     /// @dev Decodes trade flags.
     ///
-    /// Trade flags are used to tightly encode information on how to decode
-    /// an order. Examples that directly affect the structure of an order are
-    /// the kind of order (either a sell or a buy order) as well as whether the
-    /// order is partially fillable or if it is a "fill-or-kill" order. It also
-    /// encodes the signature scheme used to validate the order. As the most
-    /// likely values are fill-or-kill sell orders by an externally owned
-    /// account, the flags are chosen such that `0x00` represents this kind of
-    /// order. The flags byte uses the following format:
+    /// Trade flags are used to tightly encode order metadata required by the
+    /// current implementation:
+    /// - bit0: swap mode check (must be exactIn in this contract)
+    /// - bit1: partial fill flag
+    /// - bits5~: signature scheme
+    ///
+    /// Bits 2~4 are currently reserved and are not interpreted here. The
+    /// flags are chosen such that `0x00` represents a fill-or-kill exactIn
+    /// order signed with EIP-712. The flags byte uses the following format:
     ///
     /// ```
     /// bit | 31 ...   | 6 | 5 | 4 | 3 | 2 | 1 | 0 |
@@ -79,14 +80,7 @@ library TradeLib {
     ///                  |   |   |   |   |   +-------- order fill bit, 0 for fill-or-kill
     ///                  |   |   |   |   |             and 1 for a partially fillable order
     ///                  |   |   |   |   |
-    ///                  |   |   |   +---+------------ use internal sell token balance bit:
-    ///                  |   |   |                     0x: ERC20 token balance
-    ///                  |   |   |                     10: external balance mode
-    ///                  |   |   |                     11: internal balance mode
-    ///                  |   |   |
-    ///                  |   |   +-------------------- use buy token balance bit
-    ///                  |   |                         0: ERC20 token balance
-    ///                  |   |                         1: internal balance mode
+    ///                  |   |   +---+---------------- reserved (ignored by this contract)
     ///                  |   |
     ///                  +---+------------------------ signature scheme bits:
     ///                                                00: EIP-712

@@ -20,7 +20,7 @@ interface ViewStorageAccessible {
         returns (bytes memory);
 
     /**
-     * @dev Same as `getStorageAt` on StorageAccessible. This method allows reading aribtrary ranges of storage.
+     * @dev Same as `getStorageAt` on StorageAccessible. This method allows reading arbitrary ranges of storage.
      */
     function getStorageAt(uint256 offset, uint256 length) external view returns (bytes memory);
 }
@@ -28,7 +28,7 @@ interface ViewStorageAccessible {
 /// @title StorageAccessible - generic base contract that allows callers to access all internal storage.
 contract StorageAccessible {
     /**
-     * @dev Reads `length` bytes of storage in the currents contract
+     * @dev Reads `length` words of storage in the current contract.
      * @param offset - the offset in the current contract's storage in words to start reading from
      * @param length - the number of words (32 bytes) of data to read
      * @return the bytes that were read.
@@ -46,7 +46,7 @@ contract StorageAccessible {
     }
 
     /**
-     * @dev Performs a delegetecall on a targetContract in the context of self.
+     * @dev Performs a delegatecall on a target contract in the context of self.
      * Internally reverts execution to avoid side effects (making it static). Catches revert and returns encoded result as bytes.
      * @param targetContract Address of the contract containing the code to execute.
      * @param calldataPayload Calldata that should be sent to the target contract (encoded method name and arguments).
@@ -69,7 +69,7 @@ contract StorageAccessible {
     }
 
     /**
-     * @dev Performs a delegetecall on a targetContract in the context of self.
+     * @dev Performs a delegatecall on a target contract in the context of self.
      * Internally reverts execution to avoid side effects (making it static). Returns encoded result as revert message
      * concatenated with the success flag of the inner call as a last byte.
      * @param targetContract Address of the contract containing the code to execute.

@@ -61,8 +61,6 @@ abstract contract Signing {
     event PreSignature(address indexed owner, bytes orderUid, bool signed);
 
     constructor() {
-        // NOTE: Currently, the only way to get the chain ID in solidity is
-        // using assembly.
         uint256 chainId;
         // solhint-disable-next-line no-inline-assembly
         assembly ("memory-safe") {
