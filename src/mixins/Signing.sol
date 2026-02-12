@@ -127,11 +127,7 @@ abstract contract Signing {
         Scheme signingScheme = TradeLib.extractOrder(trade, tokens, order);
         (bytes32 orderDigest, address owner) = recoverOrderSigner(order, signingScheme, trade.signature);
 
-        if (signingScheme == Scheme.Eip1271) {
-            require(order.owner == owner, "eip1271 owner mismatch");
-        } else {
-            require(order.owner == address(0) || order.owner == owner, "owner mismatch");
-        }
+        require(order.owner == owner, "owner mismatch");
 
         recoveredOrder.uid.packOrderUidParams(orderDigest, owner, order.validTo);
         recoveredOrder.owner = owner;

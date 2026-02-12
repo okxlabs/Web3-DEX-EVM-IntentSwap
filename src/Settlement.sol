@@ -169,12 +169,11 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         // Phase 6: Execute payouts (Settlement -> users/fee recipients)
         _executePayouts(result.outTransfers);
 
-        // Phase 7: Distribute surplus (returns toToken list to exclude from refund)
+        // Phase 7: Distribute surplus (returns toToken list to exclude from refund).
         (IERC20[] memory toTokens, uint256[] memory bonuses) =
             _distributeSurplus(result.outTransfers, result.tradeInfos, surplusFeeInfo);
 
         // Phase 8: Refund any remaining fromToken balance to users (pro-rata by netFromForSwap).
-        // NOTE: Skip fromTokens that are also toTokens (already distributed as surplus).
         _refundFromTokenResiduals(result.tradeInfos, toTokens);
 
         // Phase 9: Post-settlement interactions (self-calls only, e.g. storage cleanup)
@@ -592,9 +591,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     // SURPLUS DISTRIBUTION - Separate phase after all interactions
     // ============================================================================
 
-    /// @dev Distributes surplus to users and returns bonus amounts + toToken list.
-    /// @return toTokens List of unique toTokens processed (length is set via assembly).
-    /// @return bonuses Bonus amounts per payout index.
+    /// @dev Distributes surplus to users and returns bonus amounts.
     function _distributeSurplus(
         TransferLib.Data[] memory outTransfers,
         SettlementTypes.TradeInfo[] memory tradeInfos,
@@ -626,7 +623,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                 address(token) == TransferLib.BUY_ETH_ADDRESS ? address(this).balance : token.balanceOf(address(this));
             if (surplus == 0) continue;
 
+            // Record this toToken only if we actually have surplus to distribute.
             toTokens[toTokenCount++] = token;
+
             uint256 trimTotal = 0;
             uint256 distributedSurplus = 0;
             uint256 lastIdx = i - 1;
