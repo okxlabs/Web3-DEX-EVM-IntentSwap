@@ -181,7 +181,7 @@ contract SigningTest is Test {
             appData: bytes32(0),
             swapMode: OrderLib.SWAPMODE_EXACTIN,
             partiallyFillable: false,
-            owner: address(0),
+            owner: trader,
             commissionInfos: new OrderLib.CommissionInfo[](0)
         });
     }
