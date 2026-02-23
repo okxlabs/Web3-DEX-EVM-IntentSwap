@@ -47,6 +47,14 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
     mapping(bytes => uint256) public filledAmount;
 
+    struct SurplusAccumulator {
+        uint256 totalWeight;
+        uint256 participantCount;
+        uint256 trimTotal;
+        uint256 distributedGross;
+        uint256 seen;
+    }
+
     // ============ Events ============
 
     event Trade(
@@ -564,52 +572,51 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         uint256 pool = address(token) == TransferLib.BUY_ETH_ADDRESS ? address(this).balance : token.balanceOf(address(this));
         if (pool == 0) return;
 
-        // First pass: collect participant weights and aggregate trim cap.
+        // First pass: collect participant weights.
         // from-side weight uses fromTokenAmount; to-side weight uses toGross.
-        uint256 totalWeight = 0;
-        uint256 participantCount = 0;
-        uint256 trimCapTotal = 0;
+        SurplusAccumulator memory acc;
         for (uint256 i = 0; i < n; i++) {
             if (address(tradeInfos[i].fromTokenAddress) == address(token)) {
                 uint256 fromWeight = tradeInfos[i].fromTokenAmount;
                 if (fromWeight > 0) {
-                    totalWeight += fromWeight;
-                    participantCount++;
-                    trimCapTotal += (fromWeight * QUOTE_IMPROVEMENT_FEE_CAP_PERCENT) / FeeLib.COMMISSION_DENOM;
+                    acc.totalWeight += fromWeight;
+                    acc.participantCount++;
                 }
             }
 
             if (address(tradeInfos[i].toTokenAddress) == address(token)) {
                 uint256 toWeight = tradeInfos[i].toGross;
                 if (toWeight > 0) {
-                    totalWeight += toWeight;
-                    participantCount++;
-                    trimCapTotal += (toWeight * QUOTE_IMPROVEMENT_FEE_CAP_PERCENT) / FeeLib.COMMISSION_DENOM;
+                    acc.totalWeight += toWeight;
+                    acc.participantCount++;
                 }
             }
         }
-        if (totalWeight == 0 || participantCount == 0) return;
+        if (acc.totalWeight == 0 || acc.participantCount == 0) return;
 
-        uint256 trimTotal = (pool * surplusInfo.feePercent) / FeeLib.COMMISSION_DENOM;
-        if (trimTotal > trimCapTotal) trimTotal = trimCapTotal;
-
-        uint256 userPool = pool - trimTotal;
-        uint256 distributed = 0;
-        uint256 seen = 0;
-
-        // Second pass: distribute user pool pro-rata by weight.
-        // Last participant absorbs rounding dust to conserve total value.
+        // Second pass: allocate gross pool pro-rata by weight, then apply
+        // per-participant trim cap:
+        // fee_i = min(grossShare_i * feePercent, weight_i * capPercent)
+        // Last participant absorbs rounding dust for gross share conservation.
         for (uint256 i = 0; i < n; i++) {
             if (address(tradeInfos[i].fromTokenAddress) == address(token)) {
                 uint256 fromWeight = tradeInfos[i].fromTokenAmount;
                 if (fromWeight > 0) {
-                    seen++;
-                    uint256 share =
-                        (seen == participantCount) ? (userPool - distributed) : (userPool * fromWeight) / totalWeight;
-                    if (share > 0) {
-                        distributed += share;
-                        TransferLib.safeTransfer(token, tradeInfos[i].owner, share);
-                        emit SurplusFeeUserPaid(tradeInfos[i].orderUid, address(token), tradeInfos[i].owner, share);
+                    acc.seen++;
+                    uint256 grossShare =
+                        (acc.seen == acc.participantCount)
+                            ? (pool - acc.distributedGross)
+                            : (pool * fromWeight) / acc.totalWeight;
+                    if (grossShare > 0) {
+                        acc.distributedGross += grossShare;
+                        // from-side per-order cap base is executed fromTokenAmount.
+                        (uint256 netShare, uint256 fee) =
+                            _computeNetShareWithOrderCap(grossShare, fromWeight, surplusInfo.feePercent);
+                        acc.trimTotal += fee;
+                        if (netShare > 0) {
+                            TransferLib.safeTransfer(token, tradeInfos[i].owner, netShare);
+                            emit SurplusFeeUserPaid(tradeInfos[i].orderUid, address(token), tradeInfos[i].owner, netShare);
+                        }
                     }
                 }
             }
@@ -617,24 +624,34 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
             if (address(tradeInfos[i].toTokenAddress) == address(token)) {
                 uint256 toWeight = tradeInfos[i].toGross;
                 if (toWeight > 0) {
-                    seen++;
-                    uint256 share =
-                        (seen == participantCount) ? (userPool - distributed) : (userPool * toWeight) / totalWeight;
-                    if (share > 0) {
-                        distributed += share;
+                    acc.seen++;
+                    uint256 grossShare =
+                        (acc.seen == acc.participantCount)
+                            ? (pool - acc.distributedGross)
+                            : (pool * toWeight) / acc.totalWeight;
+                    if (grossShare > 0) {
+                        acc.distributedGross += grossShare;
+                        // to-side per-order cap base is toGross.
+                        (uint256 netShare, uint256 fee) =
+                            _computeNetShareWithOrderCap(grossShare, toWeight, surplusInfo.feePercent);
+                        acc.trimTotal += fee;
                         uint256 idx = tradeInfos[i].payoutIndex;
                         address recipient = outTransfers[idx].account;
-                        bonuses[idx] += share;
-                        TransferLib.safeTransfer(token, recipient, share);
-                        emit SurplusFeeUserPaid(tradeInfos[i].orderUid, address(token), recipient, share);
+                        bonuses[idx] += netShare;
+                        if (netShare > 0) {
+                            TransferLib.safeTransfer(token, recipient, netShare);
+                            emit SurplusFeeUserPaid(tradeInfos[i].orderUid, address(token), recipient, netShare);
+                        }
                     }
                 }
             }
         }
 
-        if (trimTotal > 0) {
-            TransferLib.safeTransfer(token, surplusInfo.trimReceiver, trimTotal);
-            emit SurplusFeePaid(address(token), surplusInfo.trimReceiver, surplusInfo.feePercent, trimTotal, surplusInfo.flag);
+        if (acc.trimTotal > 0) {
+            TransferLib.safeTransfer(token, surplusInfo.trimReceiver, acc.trimTotal);
+            emit SurplusFeePaid(
+                address(token), surplusInfo.trimReceiver, surplusInfo.feePercent, acc.trimTotal, surplusInfo.flag
+            );
         }
     }
 
@@ -644,6 +661,21 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
     function _requireNotNativeETH(IERC20 token) private pure {
         require(address(token) != TransferLib.BUY_ETH_ADDRESS, "cannot transfer native ETH");
+    }
+
+    function _computeNetShareWithOrderCap(uint256 grossShare, uint256 orderCapBaseAmount, uint256 feePercent)
+        private
+        pure
+        returns (uint256 netShare, uint256 fee)
+    {
+        // Per-order cap:
+        // orderCap = orderCapBaseAmount * QUOTE_IMPROVEMENT_FEE_CAP_PERCENT / COMMISSION_DENOM
+        // from-side: orderCapBaseAmount = fromTokenAmount
+        // to-side: orderCapBaseAmount = toGross
+        fee = (grossShare * feePercent) / FeeLib.COMMISSION_DENOM;
+        uint256 cap = (orderCapBaseAmount * QUOTE_IMPROVEMENT_FEE_CAP_PERCENT) / FeeLib.COMMISSION_DENOM;
+        if (fee > cap) fee = cap;
+        netShare = grossShare - fee;
     }
 
     function _emitSolverFee(bytes memory uid, IERC20 token, TradeLib.SolverFeeInfo calldata info, uint256 amount)
