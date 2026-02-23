@@ -1062,12 +1062,8 @@ contract SettlementAdvancedTest is Test {
     /// - trade2: toGross=10000, base payout=100 (99% toToken solver fee)
     /// Fund settlement so that token surplus after payouts is exactly 100.
     ///
-    /// Old (batch-cap) behavior: uncapped trim = 100 * 50% = 50, and total cap = 10100 * 0.98% = 98.98 => no cap.
-    /// New (per-order cap) behavior:
-    /// - allocate surplus pro-rata by base: 50 / 50
-    /// - trade1 fee capped at 100 * 0.98% = 0.98
-    /// - trade2 fee uncapped at 50 * 50% = 25
-    /// => total trim = 25.98 (less than 50)
+    /// Surplus allocation is weighted by toGross (100 : 10000), then per-order
+    /// caps are applied on each order's allocated gross share.
     function test_settle_surplusTrimCapIsPerOrderNotBatch() public {
         // Use a fresh buy token to avoid interference with default balances.
         MockERC20 freshTokenB = new MockERC20("Fresh B", "FTB", 18);
@@ -1119,17 +1115,26 @@ contract SettlementAdvancedTest is Test {
         uint256 trader1Received = freshTokenB.balanceOf(trader1) - trader1Before;
         uint256 trader2Received = freshTokenB.balanceOf(trader2) - trader2Before;
 
-        // Per-order caps:
+        // toGross-weighted allocation + per-order cap:
+        // gross1 = pool * 100 / 10100
+        // gross2 = pool - gross1
+        // fee_i = min(gross_i * feePercent, toGross_i * 0.98%)
+        uint256 pool = 100 ether;
+        uint256 gross1 = (pool * 100 ether) / (10_100 ether);
+        uint256 gross2 = pool - gross1;
         uint256 cap1 = (100 ether * 9_800_000) / 1e9; // 0.98
-        uint256 fee2 = (50 ether * 500_000_000) / 1e9; // 25
-        uint256 expectedTrim = cap1 + fee2; // 25.98
+        uint256 cap2 = (10_000 ether * 9_800_000) / 1e9; // 98
+        uint256 fee1 = (gross1 * 500_000_000) / 1e9;
+        if (fee1 > cap1) fee1 = cap1;
+        uint256 fee2 = (gross2 * 500_000_000) / 1e9;
+        if (fee2 > cap2) fee2 = cap2;
+        uint256 expectedTrim = fee1 + fee2;
         assertEq(trimReceived, expectedTrim, "trimReceiver should receive per-order capped fee");
 
-        // Surplus is 100. Allocated 50/50 by base payout. User shares:
-        // trader1: 100 payout + (50 - cap1)
-        // trader2: 100 payout + (50 - 25)
-        assertEq(trader1Received, 100 ether + 50 ether - cap1, "trader1 should receive payout + per-order surplus share");
-        assertEq(trader2Received, 100 ether + 25 ether, "trader2 should receive payout + per-order surplus share");
+        uint256 net1 = gross1 - fee1;
+        uint256 net2 = gross2 - fee2;
+        assertEq(trader1Received, 100 ether + net1, "trader1 should receive payout + weighted surplus share");
+        assertEq(trader2Received, 100 ether + net2, "trader2 should receive payout + weighted surplus share");
 
         // Settlement drained
         assertEq(freshTokenB.balanceOf(address(settlement)), 0, "settlement should be drained");
