@@ -47,6 +47,14 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
     mapping(bytes => uint256) public filledAmount;
 
+    struct SurplusAccumulator {
+        uint256 totalWeight;
+        uint256 participantCount;
+        uint256 trimTotal;
+        uint256 distributedGross;
+        uint256 seen;
+    }
+
     // ============ Events ============
 
     event Trade(
@@ -92,8 +100,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     );
 
     event SurplusFeeUserPaid(bytes orderUID, address indexed token, address indexed userAddress, uint256 feeAmount);
-
-    event FromTokenRefunded(bytes orderUID, address indexed token, address indexed owner, uint256 amount);
 
     // ============ Constructor ============
 
@@ -169,89 +175,16 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         // Phase 6: Execute payouts (Settlement -> users/fee recipients)
         _executePayouts(result.outTransfers);
 
-        // Phase 7: Distribute surplus (returns toToken list to exclude from refund).
-        (IERC20[] memory toTokens, uint256[] memory bonuses) =
-            _distributeSurplus(result.outTransfers, result.tradeInfos, surplusFeeInfo);
+        // Phase 7: Distribute surplus pool (all remaining token balances) to batch participants by execution-weighted contribution.
+        uint256[] memory bonuses = _distributeSurplus(result.outTransfers, result.tradeInfos, surplusFeeInfo);
 
-        // Phase 8: Refund any remaining fromToken balance to users (pro-rata by netFromForSwap).
-        _refundFromTokenResiduals(result.tradeInfos, toTokens);
-
-        // Phase 9: Post-settlement interactions (self-calls only, e.g. storage cleanup)
+        // Phase 8: Post-settlement interactions (self-calls only, e.g. storage cleanup)
         _executePostInteractions(interactions[2]);
 
-        // Phase 10: Emit trade events
+        // Phase 9: Emit trade events
         _emitTradeEvents(result.tradeInfos, result.outTransfers, bonuses);
 
         emit Settlement(msg.sender, settleId);
-    }
-
-    /// @dev Refunds this batch's fromToken residual to users, pro-rata by netFromForSwap.
-    /// @param toTokens List of toTokens already distributed as surplus (to exclude).
-    function _refundFromTokenResiduals(SettlementTypes.TradeInfo[] memory tradeInfos, IERC20[] memory toTokens)
-        private
-    {
-        uint256 n = tradeInfos.length;
-        if (n == 0) return;
-
-        // Collect unique fromTokens (excluding toTokens)
-        IERC20[] memory fromTokens = new IERC20[](n);
-        uint256 fromTokenCount = 0;
-        for (uint256 i = 0; i < n; i++) {
-            IERC20 token = tradeInfos[i].fromTokenAddress;
-            if (address(token) == address(0) || address(token) == TransferLib.BUY_ETH_ADDRESS) continue;
-            if (_isInList(toTokens, token)) continue;
-            if (_isInList(fromTokens, fromTokenCount, token)) continue;
-            fromTokens[fromTokenCount++] = token;
-        }
-
-        // For each unique fromToken: compute weight, then distribute
-        for (uint256 t = 0; t < fromTokenCount; t++) {
-            _refundSingleToken(tradeInfos, fromTokens[t]);
-        }
-    }
-
-    /// @dev Refunds residual of a single fromToken to users.
-    function _refundSingleToken(SettlementTypes.TradeInfo[] memory tradeInfos, IERC20 token) private {
-        uint256 residual =
-            address(token) == TransferLib.BUY_ETH_ADDRESS ? address(this).balance : token.balanceOf(address(this));
-        if (residual == 0) return;
-
-        // Compute total weight and count
-        uint256 totalWeight = 0;
-        uint256 count = 0;
-        for (uint256 i = 0; i < tradeInfos.length; i++) {
-            if (address(tradeInfos[i].fromTokenAddress) != address(token)) continue;
-            if (tradeInfos[i].netFromForSwap > 0) {
-                totalWeight += tradeInfos[i].netFromForSwap;
-                count++;
-            }
-        }
-        if (totalWeight == 0) return;
-
-        // Distribute pro-rata (last one absorbs dust)
-        uint256 distributed = 0;
-        uint256 seen = 0;
-        for (uint256 i = 0; i < tradeInfos.length; i++) {
-            if (address(tradeInfos[i].fromTokenAddress) != address(token)) continue;
-            uint256 w = tradeInfos[i].netFromForSwap;
-            if (w == 0) continue;
-            seen++;
-
-            uint256 share = (seen == count) ? (residual - distributed) : (residual * w) / totalWeight;
-            if (share == 0) continue;
-
-            distributed += share;
-            TransferLib.safeTransfer(token, tradeInfos[i].owner, share);
-            emit FromTokenRefunded(tradeInfos[i].orderUid, address(token), tradeInfos[i].owner, share);
-        }
-    }
-
-    /// @dev Checks if token is in list (full length).
-    function _isInList(IERC20[] memory tokens, IERC20 token) private pure returns (bool) {
-        for (uint256 i = 0; i < tokens.length; i++) {
-            if (address(tokens[i]) == address(token)) return true;
-        }
-        return false;
     }
 
     /// @dev Checks if token is in list (up to count).
@@ -343,7 +276,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         _addInTransfer(builder, order.owner, order.data.fromTokenAddress, fromGross - feeResult.tocFee);
         uint256 userPayoutIndex = builder.outCount;
         _addOutTransfer(builder, order.receiver, order.data.toTokenAddress, toGross - totalToFee);
-        require(toGross - totalToFee >= trade.toTokenAmount, "toTokenAmount not respected");
+        require(toGross - totalToFee >= order.data.toTokenAmount, "toTokenAmount not respected");
 
         tradeInfos[tradeIndex] = SettlementTypes.TradeInfo({
             orderUid: order.uid,
@@ -591,72 +524,134 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     // SURPLUS DISTRIBUTION - Separate phase after all interactions
     // ============================================================================
 
-    /// @dev Distributes surplus to users and returns bonus amounts.
+    /// @dev Distributes all remaining token balances as a surplus pool.
+    /// Participants for each token are all executed trades that involve the token
+    /// on either side (from/to), weighted by executed amount in that token.
     function _distributeSurplus(
         TransferLib.Data[] memory outTransfers,
         SettlementTypes.TradeInfo[] memory tradeInfos,
         SettlementTypes.SurplusFeeInfo calldata surplusInfo
-    ) private returns (IERC20[] memory toTokens, uint256[] memory bonuses) {
+    ) private returns (uint256[] memory bonuses) {
         bonuses = new uint256[](outTransfers.length);
         uint256 n = tradeInfos.length;
-        toTokens = new IERC20[](n);
-        if (outTransfers.length == 0 || n == 0) return (toTokens, bonuses);
+        if (outTransfers.length == 0 || n == 0) return bonuses;
+        // Collect unique settlement tokens participating in this batch.
+        IERC20[] memory poolTokens = new IERC20[](n * 2);
+        uint256 tokenCount = 0;
+        // toToken is grouped by the upstream non-decreasing toTokenIndex check, so contiguous dedup can be done in a single linear pass.
+        IERC20 lastToToken = tradeInfos[0].toTokenAddress;
+        poolTokens[tokenCount++] = lastToToken;
+        for (uint256 i = 1; i < n; i++) {
+            IERC20 toToken = tradeInfos[i].toTokenAddress;
+            if (address(toToken) == address(lastToToken)) continue;
+            poolTokens[tokenCount++] = toToken;
+            lastToToken = toToken;
+        }
 
-        // Trades are ordered by toTokenIndex, so user payouts are grouped by token.
-        uint256 i = 0;
-        uint256 toTokenCount = 0;
-        while (i < n) {
-            uint256 start = i;
-            uint256 payIdx = tradeInfos[i].payoutIndex;
-            IERC20 token = outTransfers[payIdx].token;
-
-            uint256 sumBase = 0;
-            while (i < n) {
-                uint256 idx = tradeInfos[i].payoutIndex;
-                if (address(outTransfers[idx].token) != address(token)) break;
-                sumBase += outTransfers[idx].amount;
-                i++;
-            }
-
-            if (sumBase == 0) continue;
-            uint256 surplus =
-                address(token) == TransferLib.BUY_ETH_ADDRESS ? address(this).balance : token.balanceOf(address(this));
-            if (surplus == 0) continue;
-
-            // Record this toToken only if we actually have surplus to distribute.
-            toTokens[toTokenCount++] = token;
-
-            uint256 trimTotal = 0;
-            uint256 distributedSurplus = 0;
-            uint256 lastIdx = i - 1;
-            for (uint256 j = start; j <= lastIdx; j++) {
-                uint256 idx = tradeInfos[j].payoutIndex;
-                uint256 base = outTransfers[idx].amount;
-                uint256 orderSurplus = (j == lastIdx) ? (surplus - distributedSurplus) : (surplus * base) / sumBase;
-                if (orderSurplus == 0) continue;
-                distributedSurplus += orderSurplus;
-
-                uint256 orderTrim = (orderSurplus * surplusInfo.feePercent) / FeeLib.COMMISSION_DENOM;
-                uint256 orderCap = (tradeInfos[j].toGross * QUOTE_IMPROVEMENT_FEE_CAP_PERCENT) / FeeLib.COMMISSION_DENOM;
-                if (orderTrim > orderCap) orderTrim = orderCap;
-                trimTotal += orderTrim;
-
-                uint256 userShare = orderSurplus - orderTrim;
-                if (userShare == 0) continue;
-                bonuses[idx] += userShare;
-                TransferLib.safeTransfer(token, outTransfers[idx].account, userShare);
-                emit SurplusFeeUserPaid(tradeInfos[j].orderUid, address(token), outTransfers[idx].account, userShare);
-            }
-
-            if (trimTotal > 0) {
-                TransferLib.safeTransfer(token, surplusInfo.trimReceiver, trimTotal);
-                emit SurplusFeePaid(
-                    address(token), surplusInfo.trimReceiver, surplusInfo.feePercent, trimTotal, surplusInfo.flag
-                );
+        for (uint256 i = 0; i < n; i++) {
+            IERC20 fromToken = tradeInfos[i].fromTokenAddress;
+            if (!_isInList(poolTokens, tokenCount, fromToken)) {
+                poolTokens[tokenCount++] = fromToken;
             }
         }
-        assembly {
-            mstore(toTokens, toTokenCount)
+
+        for (uint256 t = 0; t < tokenCount; t++) {
+            _distributeSingleTokenSurplus(poolTokens[t], outTransfers, tradeInfos, surplusInfo, bonuses, n);
+        }
+    }
+
+    function _distributeSingleTokenSurplus(
+        IERC20 token,
+        TransferLib.Data[] memory outTransfers,
+        SettlementTypes.TradeInfo[] memory tradeInfos,
+        SettlementTypes.SurplusFeeInfo calldata surplusInfo,
+        uint256[] memory bonuses,
+        uint256 n
+    ) private {
+        // Pool is the token's current on-contract balance after mandatory payouts.
+        uint256 pool = address(token) == TransferLib.BUY_ETH_ADDRESS ? address(this).balance : token.balanceOf(address(this));
+        if (pool == 0) return;
+
+        // First pass: collect participant weights.
+        // from-side weight uses fromTokenAmount; to-side weight uses toGross.
+        SurplusAccumulator memory acc;
+        for (uint256 i = 0; i < n; i++) {
+            if (address(tradeInfos[i].fromTokenAddress) == address(token)) {
+                uint256 fromWeight = tradeInfos[i].fromTokenAmount;
+                if (fromWeight > 0) {
+                    acc.totalWeight += fromWeight;
+                    acc.participantCount++;
+                }
+            }
+
+            if (address(tradeInfos[i].toTokenAddress) == address(token)) {
+                uint256 toWeight = tradeInfos[i].toGross;
+                if (toWeight > 0) {
+                    acc.totalWeight += toWeight;
+                    acc.participantCount++;
+                }
+            }
+        }
+        if (acc.totalWeight == 0 || acc.participantCount == 0) return;
+
+        // Second pass: allocate gross pool pro-rata by weight, then apply
+        // per-participant trim cap:
+        // fee_i = min(grossShare_i * feePercent, weight_i * capPercent)
+        // Last participant absorbs rounding dust for gross share conservation.
+        for (uint256 i = 0; i < n; i++) {
+            if (address(tradeInfos[i].fromTokenAddress) == address(token)) {
+                uint256 fromWeight = tradeInfos[i].fromTokenAmount;
+                if (fromWeight > 0) {
+                    acc.seen++;
+                    uint256 grossShare =
+                        (acc.seen == acc.participantCount)
+                            ? (pool - acc.distributedGross)
+                            : (pool * fromWeight) / acc.totalWeight;
+                    if (grossShare > 0) {
+                        acc.distributedGross += grossShare;
+                        // from-side per-order cap base is executed fromTokenAmount.
+                        (uint256 netShare, uint256 fee) =
+                            _computeNetShareWithOrderCap(grossShare, fromWeight, surplusInfo.feePercent);
+                        acc.trimTotal += fee;
+                        if (netShare > 0) {
+                            TransferLib.safeTransfer(token, tradeInfos[i].owner, netShare);
+                            emit SurplusFeeUserPaid(tradeInfos[i].orderUid, address(token), tradeInfos[i].owner, netShare);
+                        }
+                    }
+                }
+            }
+
+            if (address(tradeInfos[i].toTokenAddress) == address(token)) {
+                uint256 toWeight = tradeInfos[i].toGross;
+                if (toWeight > 0) {
+                    acc.seen++;
+                    uint256 grossShare =
+                        (acc.seen == acc.participantCount)
+                            ? (pool - acc.distributedGross)
+                            : (pool * toWeight) / acc.totalWeight;
+                    if (grossShare > 0) {
+                        acc.distributedGross += grossShare;
+                        // to-side per-order cap base is toGross.
+                        (uint256 netShare, uint256 fee) =
+                            _computeNetShareWithOrderCap(grossShare, toWeight, surplusInfo.feePercent);
+                        acc.trimTotal += fee;
+                        uint256 idx = tradeInfos[i].payoutIndex;
+                        address recipient = outTransfers[idx].account;
+                        bonuses[idx] += netShare;
+                        if (netShare > 0) {
+                            TransferLib.safeTransfer(token, recipient, netShare);
+                            emit SurplusFeeUserPaid(tradeInfos[i].orderUid, address(token), recipient, netShare);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (acc.trimTotal > 0) {
+            TransferLib.safeTransfer(token, surplusInfo.trimReceiver, acc.trimTotal);
+            emit SurplusFeePaid(
+                address(token), surplusInfo.trimReceiver, surplusInfo.feePercent, acc.trimTotal, surplusInfo.flag
+            );
         }
     }
 
@@ -666,6 +661,21 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
     function _requireNotNativeETH(IERC20 token) private pure {
         require(address(token) != TransferLib.BUY_ETH_ADDRESS, "cannot transfer native ETH");
+    }
+
+    function _computeNetShareWithOrderCap(uint256 grossShare, uint256 orderCapBaseAmount, uint256 feePercent)
+        private
+        pure
+        returns (uint256 netShare, uint256 fee)
+    {
+        // Per-order cap:
+        // orderCap = orderCapBaseAmount * QUOTE_IMPROVEMENT_FEE_CAP_PERCENT / COMMISSION_DENOM
+        // from-side: orderCapBaseAmount = fromTokenAmount
+        // to-side: orderCapBaseAmount = toGross
+        fee = (grossShare * feePercent) / FeeLib.COMMISSION_DENOM;
+        uint256 cap = (orderCapBaseAmount * QUOTE_IMPROVEMENT_FEE_CAP_PERCENT) / FeeLib.COMMISSION_DENOM;
+        if (fee > cap) fee = cap;
+        netShare = grossShare - fee;
     }
 
     function _emitSolverFee(bytes memory uid, IERC20 token, TradeLib.SolverFeeInfo calldata info, uint256 amount)
