@@ -536,9 +536,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         uint256 n = tradeInfos.length;
         if (outTransfers.length == 0 || n == 0) return bonuses;
         // Collect unique settlement tokens participating in this batch.
-        // toToken is grouped by the upstream non-decreasing toTokenIndex check, so contiguous dedup can be done in a single linear pass.
         IERC20[] memory poolTokens = new IERC20[](n * 2);
         uint256 tokenCount = 0;
+        // toToken is grouped by the upstream non-decreasing toTokenIndex check, so contiguous dedup can be done in a single linear pass.
         IERC20 lastToToken = tradeInfos[0].toTokenAddress;
         poolTokens[tokenCount++] = lastToToken;
         for (uint256 i = 1; i < n; i++) {
