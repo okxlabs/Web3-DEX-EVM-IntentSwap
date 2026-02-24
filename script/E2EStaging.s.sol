@@ -270,8 +270,8 @@ contract E2EStaging is Script {
         OrderLib.CommissionInfo[] memory commissionInfos,
         TradeLib.SolverFeeInfo memory solverFeeInfo
     ) internal pure returns (TradeLib.Data memory trade) {
-        trade.fromTokenIndex = 2; // WETH
-        trade.toTokenIndex = 3; // USDT
+        trade.fromTokenAddressIndex = 2; // WETH
+        trade.toTokenAddressIndex = 3; // USDT
         trade.receiver = order.receiver;
         trade.fromTokenAmount = order.fromTokenAmount;
         trade.toTokenAmount = order.toTokenAmount;
