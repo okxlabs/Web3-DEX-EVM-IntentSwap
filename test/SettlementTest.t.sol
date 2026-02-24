@@ -573,8 +573,8 @@ contract SettlementTest is Test {
         uint256 sellAmount,
         uint256 buyAmount
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.fromTokenIndex = fromTokenIndex;
-        trade.toTokenIndex = toTokenIndex;
+        trade.fromTokenAddressIndex = fromTokenIndex;
+        trade.toTokenAddressIndex = toTokenIndex;
         trade.receiver = address(0); // Same as owner
         trade.fromTokenAmount = sellAmount;
         trade.toTokenAmount = buyAmount;
@@ -599,8 +599,8 @@ contract SettlementTest is Test {
         uint256 feePercent,
         uint256 flag
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.fromTokenIndex = fromTokenIndex;
-        trade.toTokenIndex = toTokenIndex;
+        trade.fromTokenAddressIndex = fromTokenIndex;
+        trade.toTokenAddressIndex = toTokenIndex;
         trade.receiver = address(0);
         trade.fromTokenAmount = sellAmount;
         trade.toTokenAmount = buyAmount;
@@ -628,8 +628,8 @@ contract SettlementTest is Test {
         address referral,
         uint256 feePercent
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.fromTokenIndex = fromTokenIndex;
-        trade.toTokenIndex = toTokenIndex;
+        trade.fromTokenAddressIndex = fromTokenIndex;
+        trade.toTokenAddressIndex = toTokenIndex;
         trade.receiver = address(0);
         trade.fromTokenAmount = sellAmount;
         // `toTokenAmount` is the minimum amount the user must receive after fees.
@@ -660,8 +660,8 @@ contract SettlementTest is Test {
         uint256 feePercent,
         uint256 flag
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.fromTokenIndex = fromTokenIndex;
-        trade.toTokenIndex = toTokenIndex;
+        trade.fromTokenAddressIndex = fromTokenIndex;
+        trade.toTokenAddressIndex = toTokenIndex;
         trade.receiver = address(0);
         trade.fromTokenAmount = sellAmount;
         // `toTokenAmount` is the minimum amount the user must receive after fees.
@@ -691,8 +691,8 @@ contract SettlementTest is Test {
         uint256 sellAmount,
         uint256 buyAmount
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.fromTokenIndex = fromTokenIndex;
-        trade.toTokenIndex = toTokenIndex;
+        trade.fromTokenAddressIndex = fromTokenIndex;
+        trade.toTokenAddressIndex = toTokenIndex;
         trade.receiver = address(0);
         trade.fromTokenAmount = sellAmount;
         trade.toTokenAmount = buyAmount;

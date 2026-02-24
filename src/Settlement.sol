@@ -300,9 +300,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
         uint256 prevToTokenIndex = 0;
         for (uint256 i = 0; i < n; ++i) {
-            require(trades[i].toTokenIndex >= prevToTokenIndex, "toTokenIndex must be greater than previous");
+            require(trades[i].toTokenAddressIndex >= prevToTokenIndex, "toTokenAddressIndex must be greater than previous");
             _processSingleTrade(tokens, clearingPrices, trades[i], order, builder, result.tradeInfos, i);
-            prevToTokenIndex = trades[i].toTokenIndex;
+            prevToTokenIndex = trades[i].toTokenAddressIndex;
         }
 
         result.inTransfers = _finalizeArray(builder.inTransfers, builder.inCount);
@@ -365,8 +365,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     {
         require(data.validTo >= block.timestamp, "order expired");
         require(data.fromTokenAmount > 0, "zero fromTokenAmount");
-        fromPrice = clearingPrices[trade.fromTokenIndex];
-        toPrice = clearingPrices[trade.toTokenIndex];
+        fromPrice = clearingPrices[trade.fromTokenAddressIndex];
+        toPrice = clearingPrices[trade.toTokenAddressIndex];
         require(fromPrice > 0 && toPrice > 0, "zero clearing price");
         require(data.fromTokenAmount.mul(fromPrice) >= data.toTokenAmount.mul(toPrice), "limit price not respected");
         if (data.partiallyFillable) {

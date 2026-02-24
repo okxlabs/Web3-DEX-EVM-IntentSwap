@@ -22,6 +22,7 @@ library OrderLib {
     struct Data {
         IERC20 fromTokenAddress;
         IERC20 toTokenAddress;
+        address owner;
         address receiver;
         uint256 fromTokenAmount;
         uint256 toTokenAmount;
@@ -29,7 +30,6 @@ library OrderLib {
         bytes32 appData;
         bytes32 swapMode;
         bool partiallyFillable;
-        address owner;
         CommissionInfo[] commissionInfos;
     }
 
@@ -41,6 +41,7 @@ library OrderLib {
     ///     "Order(" +
     ///         "address fromTokenAddress," +
     ///         "address toTokenAddress," +
+    ///         "address owner," +
     ///         "address receiver," +
     ///         "uint256 fromTokenAmount," +
     ///         "uint256 toTokenAmount," +
@@ -48,14 +49,13 @@ library OrderLib {
     ///         "bytes32 appData," +
     ///         "bytes32 swapMode," +
     ///         "bool partiallyFillable," +
-    ///         "address owner," +
     ///         "CommissionInfo[] commissionInfos" +
     ///     ")" +
     ///     "CommissionInfo(uint256 feePercent,address referrerWalletAddress,uint256 flag)"
     /// )
     /// ```
     bytes32 internal constant TYPE_HASH = keccak256(
-        "Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromTokenAmount,uint256 toTokenAmount,uint32 validTo,bytes32 appData,bytes32 swapMode,bool partiallyFillable,address owner,CommissionInfo[] commissionInfos)CommissionInfo(uint256 feePercent,address referrerWalletAddress,uint256 flag)"
+        "Order(address fromTokenAddress,address toTokenAddress,address owner,address receiver,uint256 fromTokenAmount,uint256 toTokenAmount,uint32 validTo,bytes32 appData,bytes32 swapMode,bool partiallyFillable,CommissionInfo[] commissionInfos)CommissionInfo(uint256 feePercent,address referrerWalletAddress,uint256 flag)"
     );
 
     bytes32 internal constant COMMISSION_INFO_TYPE_HASH =
@@ -142,6 +142,7 @@ library OrderLib {
                 TYPE_HASH,
                 address(order.fromTokenAddress),
                 address(order.toTokenAddress),
+                order.owner,
                 order.receiver,
                 order.fromTokenAmount,
                 order.toTokenAmount,
@@ -149,7 +150,6 @@ library OrderLib {
                 order.appData,
                 order.swapMode,
                 order.partiallyFillable,
-                order.owner,
                 commissionInfosHash(order.commissionInfos)
             )
         );

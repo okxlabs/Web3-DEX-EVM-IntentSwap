@@ -19,14 +19,14 @@ library TradeLib {
     /// @dev A struct representing a trade to be executed as part a batch
     /// settlement.
     struct Data {
-        uint256 fromTokenIndex;
-        uint256 toTokenIndex;
+        uint256 fromTokenAddressIndex;
+        uint256 toTokenAddressIndex;
+        address owner;
         address receiver;
         uint256 fromTokenAmount;
         uint256 toTokenAmount;
         uint32 validTo;
         bytes32 appData;
-        address owner;
         uint256 flags;
         uint256 executedAmount;
         OrderLib.CommissionInfo[] commissionInfos;
@@ -45,8 +45,8 @@ library TradeLib {
         pure
         returns (Signing.Scheme signingScheme)
     {
-        order.fromTokenAddress = tokens[trade.fromTokenIndex];
-        order.toTokenAddress = tokens[trade.toTokenIndex];
+        order.fromTokenAddress = tokens[trade.fromTokenAddressIndex];
+        order.toTokenAddress = tokens[trade.toTokenAddressIndex];
         order.receiver = trade.receiver;
         order.fromTokenAmount = trade.fromTokenAmount;
         order.toTokenAmount = trade.toTokenAmount;

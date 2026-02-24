@@ -372,7 +372,7 @@ contract SettlementAdvancedTest is Test {
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
     }
 
-    /// @notice Test trades must be ordered by toTokenIndex
+    /// @notice Test trades must be ordered by toTokenAddressIndex
     function test_settle_revertIfTradesNotOrdered() public {
         IERC20[] memory tokens = new IERC20[](3);
         tokens[0] = IERC20(address(tokenA));
@@ -392,7 +392,7 @@ contract SettlementAdvancedTest is Test {
             _defaultParams();
 
         vm.prank(solver);
-        vm.expectRevert("toTokenIndex must be greater than previous");
+        vm.expectRevert("toTokenAddressIndex must be greater than previous");
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
     }
 
@@ -1152,8 +1152,8 @@ contract SettlementAdvancedTest is Test {
         uint256 buyAmount,
         IERC20 buyToken
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.fromTokenIndex = fromTokenIndex;
-        trade.toTokenIndex = toTokenIndex;
+        trade.fromTokenAddressIndex = fromTokenIndex;
+        trade.toTokenAddressIndex = toTokenIndex;
         trade.receiver = address(0);
         trade.fromTokenAmount = sellAmount;
         trade.toTokenAmount = buyAmount;
@@ -1200,8 +1200,8 @@ contract SettlementAdvancedTest is Test {
         uint256 sellAmount,
         uint256 buyAmount
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.fromTokenIndex = fromTokenIndex;
-        trade.toTokenIndex = toTokenIndex;
+        trade.fromTokenAddressIndex = fromTokenIndex;
+        trade.toTokenAddressIndex = toTokenIndex;
         trade.receiver = address(0);
         trade.fromTokenAmount = sellAmount;
         trade.toTokenAmount = buyAmount;
@@ -1262,8 +1262,8 @@ contract SettlementAdvancedTest is Test {
         uint256 sellAmount,
         uint256 buyAmount
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.fromTokenIndex = fromTokenIndex;
-        trade.toTokenIndex = toTokenIndex;
+        trade.fromTokenAddressIndex = fromTokenIndex;
+        trade.toTokenAddressIndex = toTokenIndex;
         trade.receiver = address(0);
         trade.fromTokenAmount = sellAmount;
         trade.toTokenAmount = buyAmount;
@@ -1297,8 +1297,8 @@ contract SettlementAdvancedTest is Test {
         uint256 buyAmount,
         uint256 executedAmount
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.fromTokenIndex = fromTokenIndex;
-        trade.toTokenIndex = toTokenIndex;
+        trade.fromTokenAddressIndex = fromTokenIndex;
+        trade.toTokenAddressIndex = toTokenIndex;
         trade.receiver = address(0);
         trade.fromTokenAmount = sellAmount;
         // `toTokenAmount` is the minimum amount the user must receive for THIS execution.
@@ -1322,8 +1322,8 @@ contract SettlementAdvancedTest is Test {
         uint256 buyAmount,
         OrderLib.CommissionInfo[] memory commissions
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.fromTokenIndex = fromTokenIndex;
-        trade.toTokenIndex = toTokenIndex;
+        trade.fromTokenAddressIndex = fromTokenIndex;
+        trade.toTokenAddressIndex = toTokenIndex;
         trade.receiver = address(0);
         trade.fromTokenAmount = sellAmount;
         trade.toTokenAmount = buyAmount;
@@ -1348,8 +1348,8 @@ contract SettlementAdvancedTest is Test {
         uint256 solverFeePercent,
         uint256 solverFeeFlag
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.fromTokenIndex = fromTokenIndex;
-        trade.toTokenIndex = toTokenIndex;
+        trade.fromTokenAddressIndex = fromTokenIndex;
+        trade.toTokenAddressIndex = toTokenIndex;
         trade.receiver = address(0);
         trade.fromTokenAmount = sellAmount;
         trade.toTokenAmount = buyAmount;
@@ -1373,8 +1373,8 @@ contract SettlementAdvancedTest is Test {
         uint256 feePercent,
         uint256 flag
     ) internal view returns (TradeLib.Data memory trade) {
-        trade.fromTokenIndex = fromTokenIndex;
-        trade.toTokenIndex = toTokenIndex;
+        trade.fromTokenAddressIndex = fromTokenIndex;
+        trade.toTokenAddressIndex = toTokenIndex;
         trade.receiver = address(0);
         trade.fromTokenAmount = sellAmount;
         // `toTokenAmount` is the minimum amount the user must receive after fees.
