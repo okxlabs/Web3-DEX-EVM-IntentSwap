@@ -176,7 +176,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         _executePayouts(result.outTransfers);
 
         // Phase 7: Distribute surplus pool (all remaining token balances) to batch participants by execution-weighted contribution.
-        uint256[] memory bonuses = _distributeSurplus(result.outTransfers, result.tradeInfos, surplusFeeInfo);
+        uint256[] memory bonuses = _executeSurplusDistribution(result.outTransfers, result.tradeInfos, surplusFeeInfo);
 
         // Phase 8: Post-settlement interactions (self-calls only, e.g. storage cleanup)
         _executePostInteractions(interactions[2]);
@@ -452,7 +452,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     }
 
     // ============================================================================
-    // EXECUTION LAYER - Actual transfers, no computation
+    // EXECUTION LAYER - Transfers, interactions, and surplus execution
     // ============================================================================
 
     /// @dev Executes fund pulls from users.
@@ -498,36 +498,10 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         }
     }
 
-    /// @dev Executes pre-swap and mid-swap interaction calls.
-    function _executeInteractions(InteractionLib.Data[] calldata interactions) private {
-        for (uint256 i = 0; i < interactions.length; ++i) {
-            InteractionLib.Data calldata ix = interactions[i];
-            require(ix.target != address(this), "forbidden self-call");
-            require(ix.target != tokenApproveProxy, "forbidden interaction");
-            InteractionLib.execute(ix);
-            emit Interaction(ix.target, ix.value, InteractionLib.selector(ix));
-        }
-    }
-
-    /// @dev Post-settlement interactions are restricted to self-calls only.
-    /// @notice Used exclusively for storage cleanup.
-    function _executePostInteractions(InteractionLib.Data[] calldata interactions) private {
-        for (uint256 i = 0; i < interactions.length; ++i) {
-            InteractionLib.Data calldata ix = interactions[i];
-            require(ix.target == address(this), "post-interaction must target self");
-            InteractionLib.execute(ix);
-            emit Interaction(ix.target, ix.value, InteractionLib.selector(ix));
-        }
-    }
-
-    // ============================================================================
-    // SURPLUS DISTRIBUTION - Separate phase after all interactions
-    // ============================================================================
-
     /// @dev Distributes all remaining token balances as a surplus pool.
     /// Participants for each token are all executed trades that involve the token
     /// on either side (from/to), weighted by executed amount in that token.
-    function _distributeSurplus(
+    function _executeSurplusDistribution(
         TransferLib.Data[] memory outTransfers,
         SettlementTypes.TradeInfo[] memory tradeInfos,
         SettlementTypes.SurplusFeeInfo calldata surplusInfo
@@ -556,11 +530,11 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         }
 
         for (uint256 t = 0; t < tokenCount; t++) {
-            _distributeSingleTokenSurplus(poolTokens[t], outTransfers, tradeInfos, surplusInfo, bonuses, n);
+            _executeSingleTokenSurplusDistribution(poolTokens[t], outTransfers, tradeInfos, surplusInfo, bonuses, n);
         }
     }
 
-    function _distributeSingleTokenSurplus(
+    function _executeSingleTokenSurplusDistribution(
         IERC20 token,
         TransferLib.Data[] memory outTransfers,
         SettlementTypes.TradeInfo[] memory tradeInfos,
@@ -652,6 +626,28 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
             emit SurplusFeePaid(
                 address(token), surplusInfo.trimReceiver, surplusInfo.feePercent, acc.trimTotal, surplusInfo.flag
             );
+        }
+    }
+
+    /// @dev Executes pre-swap and mid-swap interaction calls.
+    function _executeInteractions(InteractionLib.Data[] calldata interactions) private {
+        for (uint256 i = 0; i < interactions.length; ++i) {
+            InteractionLib.Data calldata ix = interactions[i];
+            require(ix.target != address(this), "forbidden self-call");
+            require(ix.target != tokenApproveProxy, "forbidden interaction");
+            InteractionLib.execute(ix);
+            emit Interaction(ix.target, ix.value, InteractionLib.selector(ix));
+        }
+    }
+
+    /// @dev Post-settlement interactions are restricted to self-calls only.
+    /// @notice Used exclusively for storage cleanup.
+    function _executePostInteractions(InteractionLib.Data[] calldata interactions) private {
+        for (uint256 i = 0; i < interactions.length; ++i) {
+            InteractionLib.Data calldata ix = interactions[i];
+            require(ix.target == address(this), "post-interaction must target self");
+            InteractionLib.execute(ix);
+            emit Interaction(ix.target, ix.value, InteractionLib.selector(ix));
         }
     }
 
