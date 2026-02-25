@@ -203,7 +203,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     }
 
     /// @dev Clears filledAmount storage for expired orders to reclaim gas refunds.
-    /// @notice Only callable via self-call in post-settlement interactions (Phase 9).
+    /// @notice Only callable via self-call in post-settlement interactions.
     function freeFilledAmountStorage(bytes[] calldata orderUids) external onlyInteraction {
         _freeOrderStorage(filledAmount, orderUids);
     }
@@ -215,7 +215,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     }
 
     // ============================================================================
-    // COMPUTATION LAYER - Pure calculations, no external calls (except filledAmount)
+    // COMPUTATION & VALIDATION LAYER
     // ============================================================================
 
     /// @dev Computes all transfer arrays for the batch.
@@ -290,6 +290,21 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         });
     }
 
+    function _computeNetShareWithOrderCap(uint256 grossShare, uint256 orderCapBaseAmount, uint256 feePercent)
+        private
+        pure
+        returns (uint256 netShare, uint256 fee)
+    {
+        // Per-order cap:
+        // orderCap = orderCapBaseAmount * QUOTE_IMPROVEMENT_FEE_CAP_PERCENT / COMMISSION_DENOM
+        // from-side: orderCapBaseAmount = netFromForSwap
+        // to-side: orderCapBaseAmount = toGross
+        fee = (grossShare * feePercent) / FeeLib.COMMISSION_DENOM;
+        uint256 cap = (orderCapBaseAmount * QUOTE_IMPROVEMENT_FEE_CAP_PERCENT) / FeeLib.COMMISSION_DENOM;
+        if (fee > cap) fee = cap;
+        netShare = grossShare - fee;
+    }
+
     /// @dev Validates order basics and returns computed amounts.
     function _validateOrder(OrderLib.Data memory data, uint256[] calldata clearingPrices, TradeLib.Data calldata trade)
         private
@@ -310,6 +325,29 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         }
     }
 
+    // ============================================================================
+    // STATE HELPERS
+    // ============================================================================
+
+    /// @dev Updates filled amount with overflow check.
+    function _updateFilledAmount(bytes memory uid, uint256 maxAmount, uint256 fillAmount) private {
+        uint256 newFilled = filledAmount[uid].add(fillAmount);
+        require(newFilled <= maxAmount, "order filled");
+        filledAmount[uid] = newFilled;
+    }
+
+    function _freeOrderStorage(mapping(bytes => uint256) storage store, bytes[] calldata uids) private {
+        for (uint256 i = 0; i < uids.length; ++i) {
+            (,, uint32 validTo) = uids[i].extractOrderUidParams();
+            require(validTo < block.timestamp, "order still valid");
+            store[uids[i]] = 0;
+        }
+    }
+
+    // ============================================================================
+    // BUILDER HELPERS
+    // ============================================================================
+    
     /// @dev Builds fromToken fee transfers and emits events.
     function _buildFromTokenFeeTransfers(
         RecoveredOrder memory order,
@@ -391,18 +429,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
             }
         }
     }
-
-    /// @dev Updates filled amount with overflow check.
-    function _updateFilledAmount(bytes memory uid, uint256 maxAmount, uint256 fillAmount) private {
-        uint256 newFilled = filledAmount[uid].add(fillAmount);
-        require(newFilled <= maxAmount, "order filled");
-        filledAmount[uid] = newFilled;
-    }
-
-    // ============================================================================
-    // BUILDER HELPERS - Array construction
-    // ============================================================================
-
+    
     function _initTransferBuilder(uint256 tradeCount) private pure returns (SettlementTypes.TransferBuilder memory b) {
         b.inTransfers = new TransferLib.Data[](tradeCount);
         // - outTransfers per trade: 1 user payout + up to FeeLib.MAX_COMMISSION_ENTRIES toToken commissions + up to 1 toToken solver fee
@@ -451,8 +478,41 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
             SettlementTypes.ToBFromTokenFeeTransfer(uid, token, recipient, feePercent, amount, flag);
     }
 
+    function _finalizeArray(TransferLib.Data[] memory src, uint256 len)
+        private
+        pure
+        returns (TransferLib.Data[] memory dst)
+    {
+        assembly {
+            dst := src
+            mstore(dst, len)
+        }
+    }
+
+    function _finalizeToCArray(SettlementTypes.ToCFromTokenFeeTransfer[] memory src, uint256 len)
+        private
+        pure
+        returns (SettlementTypes.ToCFromTokenFeeTransfer[] memory dst)
+    {
+        assembly {
+            dst := src
+            mstore(dst, len)
+        }
+    }
+
+    function _finalizeToBArray(SettlementTypes.ToBFromTokenFeeTransfer[] memory src, uint256 len)
+        private
+        pure
+        returns (SettlementTypes.ToBFromTokenFeeTransfer[] memory dst)
+    {
+        assembly {
+            dst := src
+            mstore(dst, len)
+        }
+    }
+
     // ============================================================================
-    // EXECUTION LAYER - Transfers, interactions, and surplus execution
+    // EXECUTION LAYER
     // ============================================================================
 
     /// @dev Executes fund pulls from users.
@@ -659,21 +719,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         require(address(token) != TransferLib.BUY_ETH_ADDRESS, "cannot transfer native ETH");
     }
 
-    function _computeNetShareWithOrderCap(uint256 grossShare, uint256 orderCapBaseAmount, uint256 feePercent)
-        private
-        pure
-        returns (uint256 netShare, uint256 fee)
-    {
-        // Per-order cap:
-        // orderCap = orderCapBaseAmount * QUOTE_IMPROVEMENT_FEE_CAP_PERCENT / COMMISSION_DENOM
-        // from-side: orderCapBaseAmount = fromTokenAmount
-        // to-side: orderCapBaseAmount = toGross
-        fee = (grossShare * feePercent) / FeeLib.COMMISSION_DENOM;
-        uint256 cap = (orderCapBaseAmount * QUOTE_IMPROVEMENT_FEE_CAP_PERCENT) / FeeLib.COMMISSION_DENOM;
-        if (fee > cap) fee = cap;
-        netShare = grossShare - fee;
-    }
-
     function _emitSolverFee(bytes memory uid, IERC20 token, TradeLib.SolverFeeInfo calldata info, uint256 amount)
         private
     {
@@ -695,51 +740,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                 outTransfers[idx].amount + bonuses[idx],
                 infos[i].orderUid
             );
-        }
-    }
-
-    function _freeOrderStorage(mapping(bytes => uint256) storage store, bytes[] calldata uids) private {
-        for (uint256 i = 0; i < uids.length; ++i) {
-            (,, uint32 validTo) = uids[i].extractOrderUidParams();
-            require(validTo < block.timestamp, "order still valid");
-            store[uids[i]] = 0;
-        }
-    }
-
-    // ============================================================================
-    // ARRAY FINALIZATION
-    // ============================================================================
-
-    function _finalizeArray(TransferLib.Data[] memory src, uint256 len)
-        private
-        pure
-        returns (TransferLib.Data[] memory dst)
-    {
-        assembly {
-            dst := src
-            mstore(dst, len)
-        }
-    }
-
-    function _finalizeToCArray(SettlementTypes.ToCFromTokenFeeTransfer[] memory src, uint256 len)
-        private
-        pure
-        returns (SettlementTypes.ToCFromTokenFeeTransfer[] memory dst)
-    {
-        assembly {
-            dst := src
-            mstore(dst, len)
-        }
-    }
-
-    function _finalizeToBArray(SettlementTypes.ToBFromTokenFeeTransfer[] memory src, uint256 len)
-        private
-        pure
-        returns (SettlementTypes.ToBFromTokenFeeTransfer[] memory dst)
-    {
-        assembly {
-            dst := src
-            mstore(dst, len)
         }
     }
 }
