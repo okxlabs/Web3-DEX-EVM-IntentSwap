@@ -57,6 +57,7 @@ export class TradingSdk {
   private options: TradingSdkOptions;
   private adapter: Adapter;
   private settlementInterface: ethers.utils.Interface;
+  private domainSeparatorCache: { settlement: string; value: string } | null = null;
 
   constructor(options: TradingSdkOptions, adapter: Adapter) {
     if (!isSupportedChain(options.chainId)) {
@@ -105,6 +106,7 @@ export class TradingSdk {
         throw new Error(`Unsupported chain ID: ${params.chainId}`);
       }
       this.options.chainId = params.chainId;
+      this.domainSeparatorCache = null;
     }
   }
 
@@ -232,18 +234,21 @@ export class TradingSdk {
   }
 
   /**
-   * Get the domain separator from the contract
+   * Get the domain separator from the contract (cached per settlement address)
    */
   async getDomainSeparator(): Promise<string> {
-    const settlementAddress = this.getSettlementAddress();
+    const settlement = this.getSettlementAddress();
+    if (this.domainSeparatorCache?.settlement === settlement) {
+      return this.domainSeparatorCache.value;
+    }
 
     const data = this.settlementInterface.encodeFunctionData('domainSeparator', []);
-
     const result = await this.adapter.call({
-      to: settlementAddress,
+      to: settlement,
       data,
     });
     const [sep] = this.settlementInterface.decodeFunctionResult('domainSeparator', result);
+    this.domainSeparatorCache = { settlement, value: sep };
     return sep;
   }
 

@@ -16,9 +16,7 @@ import {
   SigningScheme,
   SupportedChainId,
   SETTLEMENT_ABI,
-  ORDER_TYPES,
-  createDomain,
-  orderToEIP712Message,
+  RECEIVER_SAME_AS_OWNER,
 } from '@intentswap/sdk';
 
 const RPC_URL = process.env.RPC_URL || 'https://eth-sepolia.g.alchemy.com/v2/YOUR_API_KEY';
@@ -38,7 +36,7 @@ async function advancedExample() {
   const order = {
     fromTokenAddress: '0xfff9976782d46cc05630d1f6ebab18b2324d6b14',
     toTokenAddress: '0x0625afb445c3b6b7b929342a04a22599fd5dbb59',
-    receiver: wallet.address,
+    receiver: RECEIVER_SAME_AS_OWNER,
     fromTokenAmount: ethers.utils.parseEther('0.1').toBigInt(),
     toTokenAmount: ethers.utils.parseUnits('100', 6).toBigInt(),
     validTo: Math.floor(Date.now() / 1000) + 3600,

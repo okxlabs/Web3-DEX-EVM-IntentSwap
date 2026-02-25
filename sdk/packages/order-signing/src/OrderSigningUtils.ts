@@ -10,8 +10,8 @@ import {
   extractOrderUidParams,
   ORDER_UID_LENGTH,
 } from '@intentswap/sdk-common';
-import { EIP712_DOMAIN_NAME, EIP712_DOMAIN_VERSION, SupportedChainId } from '@intentswap/sdk-config';
-import { ORDER_TYPES, orderToEIP712Message } from './eip712';
+import { EIP712_DOMAIN_NAME, EIP712_DOMAIN_VERSION } from '@intentswap/sdk-config';
+import { ORDER_TYPES, orderToEIP712Message, signOrderEthSign } from './eip712';
 
 /**
  * Options for signing an order
@@ -94,14 +94,11 @@ export class OrderSigningUtils {
         break;
       }
       case SigningScheme.ETH_SIGN: {
-        // For eth_sign, we need to compute the order digest first
-        // Then sign it with eth_sign which prefixes "\x19Ethereum Signed Message:\n32"
-        const domain = this.getDomain(chainId, settlementAddress);
-        const message = this.orderToMessage(order);
-        // First get the typed data hash
-        signature = await adapter.signTypedData(domain, ORDER_TYPES, message);
-        // Note: eth_sign would need a different approach using signMessage
-        // This is simplified for now
+        // 合约期望 eth_sign 对 digest = keccak256("\x19\x01" || domainSeparator || structHash) 签名
+        const orderDigest = options.domainSeparator
+          ? this.computeOrderDigestFromDomainSeparator(order, options.domainSeparator)
+          : await this.computeOrderDigest(order, this.getDomain(chainId, settlementAddress));
+        signature = await signOrderEthSign(orderDigest, adapter);
         break;
       }
       case SigningScheme.PRE_SIGN: {
@@ -115,7 +112,7 @@ export class OrderSigningUtils {
         break;
       }
       case SigningScheme.EIP1271: {
-        // For EIP-1271, the signature format is: owner address (20 bytes) + actual signature
+        // 合约期望：20 字节 owner + 65 字节 ECDSA 签名，打包时不含 0x 前缀
         const ownerAddress = order.owner;
         if (!ownerAddress || ownerAddress === ethers.constants.AddressZero) {
           throw new Error('EIP-1271 requires non-zero order.owner (smart contract wallet address)');
@@ -123,8 +120,9 @@ export class OrderSigningUtils {
         const domain = this.getDomain(chainId, settlementAddress);
         const message = this.orderToMessage(order);
         const sig = await adapter.signTypedData(domain, ORDER_TYPES, message);
-        // Pack owner address + signature
-        signature = ownerAddress + sig.slice(2);
+        const ownerHex = ownerAddress.startsWith('0x') ? ownerAddress.slice(2) : ownerAddress;
+        const sigHex = sig.startsWith('0x') ? sig.slice(2) : sig;
+        signature = '0x' + ownerHex.toLowerCase() + sigHex;
         break;
       }
       default:
@@ -267,11 +265,14 @@ export class OrderSigningUtils {
   }
 
   /**
-   * Encode an EIP-1271 signature (owner address + actual signature)
+   * Encode an EIP-1271 signature (20-byte owner + 65-byte ECDSA signature)
    */
   static encodeEIP1271Signature(owner: string, signature: string): string {
-    const ownerClean = owner.startsWith('0x') ? owner.slice(2) : owner;
-    const sigClean = signature.startsWith('0x') ? signature.slice(2) : signature;
-    return '0x' + ownerClean + sigClean;
+    const ownerHex = (owner.startsWith('0x') ? owner.slice(2) : owner).toLowerCase();
+    const sigHex = signature.startsWith('0x') ? signature.slice(2) : signature;
+    if (ownerHex.length !== 40 || sigHex.length !== 130) {
+      throw new Error('EIP-1271: owner must be 20 bytes (40 hex), signature 65 bytes (130 hex)');
+    }
+    return '0x' + ownerHex + sigHex;
   }
 }
