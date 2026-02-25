@@ -547,11 +547,11 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         if (pool == 0) return;
 
         // First pass: collect participant weights.
-        // from-side weight uses fromTokenAmount; to-side weight uses toGross.
+        // from-side weight uses netFromForSwap; to-side weight uses toGross.
         SurplusAccumulator memory acc;
         for (uint256 i = 0; i < n; i++) {
             if (address(tradeInfos[i].fromTokenAddress) == address(token)) {
-                uint256 fromWeight = tradeInfos[i].fromTokenAmount;
+                uint256 fromWeight = tradeInfos[i].netFromForSwap;
                 if (fromWeight > 0) {
                     acc.totalWeight += fromWeight;
                     acc.participantCount++;
@@ -574,7 +574,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         // Last participant absorbs rounding dust for gross share conservation.
         for (uint256 i = 0; i < n; i++) {
             if (address(tradeInfos[i].fromTokenAddress) == address(token)) {
-                uint256 fromWeight = tradeInfos[i].fromTokenAmount;
+                uint256 fromWeight = tradeInfos[i].netFromForSwap;
                 if (fromWeight > 0) {
                     acc.seen++;
                     uint256 grossShare =
@@ -583,7 +583,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                             : (pool * fromWeight) / acc.totalWeight;
                     if (grossShare > 0) {
                         acc.distributedGross += grossShare;
-                        // from-side per-order cap base is executed fromTokenAmount.
+                        // from-side per-order cap base is net fromToken sent to swap.
                         (uint256 netShare, uint256 fee) =
                             _computeNetShareWithOrderCap(grossShare, fromWeight, surplusInfo.feePercent);
                         acc.trimTotal += fee;
