@@ -33,6 +33,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
     /// @dev Quote improvement fee cap: 0.98% of order volume (1e9 precision).
     uint256 private constant QUOTE_IMPROVEMENT_FEE_CAP_PERCENT = 9_800_000;
+    uint256 private constant TOKEN_SET_HASH_MULTIPLIER = 0x9e3779b97f4a7c15;
 
     // ============ Access Control ============
 
@@ -217,6 +218,32 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     // ============================================================================
     // COMPUTATION LAYER - Pure calculations, no external calls (except filledAmount)
     // ============================================================================
+
+    /// @dev Returns the next power of two >= x. x must be > 0.
+    function _nextPowerOfTwo(uint256 x) private pure returns (uint256 p) {
+        p = 1;
+        while (p < x) {
+            p <<= 1;
+        }
+    }
+
+    /// @dev Inserts token key into an in-memory open-addressing set.
+    /// @return inserted True if token was not present and has been inserted.
+    function _insertUniqueToken(uint256[] memory tokenSet, uint256 mask, IERC20 token) private pure returns (bool inserted) {
+        uint256 key = uint256(uint160(address(token))) + 1;
+        uint256 slot = (key * TOKEN_SET_HASH_MULTIPLIER) & mask;
+        while (true) {
+            uint256 existing = tokenSet[slot];
+            if (existing == 0) {
+                tokenSet[slot] = key;
+                return true;
+            }
+            if (existing == key) {
+                return false;
+            }
+            slot = (slot + 1) & mask;
+        }
+    }
 
     /// @dev Computes all transfer arrays for the batch.
     /// @notice Single responsibility: iterate trades and aggregate results.
@@ -509,22 +536,31 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         bonuses = new uint256[](outTransfers.length);
         uint256 n = tradeInfos.length;
         if (outTransfers.length == 0 || n == 0) return bonuses;
+
         // Collect unique settlement tokens participating in this batch.
+        // Use an in-memory open-addressing set for near O(1) membership checks.
         IERC20[] memory poolTokens = new IERC20[](n * 2);
+        uint256 setCapacity = _nextPowerOfTwo(n * 4);
+        uint256[] memory tokenSet = new uint256[](setCapacity);
+        uint256 setMask = setCapacity - 1;
         uint256 tokenCount = 0;
-        // toToken is grouped by the upstream non-decreasing toTokenIndex check, so contiguous dedup can be done in a single linear pass.
+
+        // First pass: add toTokens via contiguous dedup (tradeInfos is grouped by toToken index).
         IERC20 lastToToken = tradeInfos[0].toTokenAddress;
+        _insertUniqueToken(tokenSet, setMask, lastToToken);
         poolTokens[tokenCount++] = lastToToken;
         for (uint256 i = 1; i < n; i++) {
             IERC20 toToken = tradeInfos[i].toTokenAddress;
             if (address(toToken) == address(lastToToken)) continue;
+            _insertUniqueToken(tokenSet, setMask, toToken);
             poolTokens[tokenCount++] = toToken;
             lastToToken = toToken;
         }
 
+        // Second pass: add fromTokens not yet seen (near O(1) hash-set membership).
         for (uint256 i = 0; i < n; i++) {
             IERC20 fromToken = tradeInfos[i].fromTokenAddress;
-            if (!_isInList(poolTokens, tokenCount, fromToken)) {
+            if (_insertUniqueToken(tokenSet, setMask, fromToken)) {
                 poolTokens[tokenCount++] = fromToken;
             }
         }
