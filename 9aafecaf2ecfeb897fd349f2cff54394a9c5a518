@@ -1,0 +1,344 @@
+test/SettlementAdvancedTest.t.sol
+  # agent: claude::claude-opus-4-6
+  40501af 1118-1128,1130-1132,1134-1135
+src/Settlement.sol
+  # agent: claude::claude-opus-4-6
+  40501af 610,622,659,670
+---
+{
+  "metadata": {
+    "base_commit_sha": "9aafecaf2ecfeb897fd349f2cff54394a9c5a518",
+    "prompts": {
+      "40501af": {
+        "agent_id": {
+          "tool": "claude",
+          "id": "92722a26-29f9-409f-bfa5-3bc850f4a0f7",
+          "model": "claude-opus-4-6"
+        },
+        "human_name": "lu.zhang",
+        "human_email": "lu.zhang@okg.com",
+        "messages": [
+          {
+            "type": "user",
+            "text": "查看lark文档：Intent Swap 合约设计",
+            "timestamp": "2026-02-26T04:02:22.846Z"
+          },
+          {
+            "type": "assistant",
+            "text": "The user wants me to look at a Lark document titled \"Intent Swap 合约设计\". Let me search for this document using the Lark MCP tools.",
+            "timestamp": "2026-02-26T04:02:27.779Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "mcp__claude_ai_OKOne_Lark_MCP__searchDocuments",
+            "input": {
+              "count": 5,
+              "search_key": "Intent Swap 合约设计"
+            },
+            "timestamp": "2026-02-26T04:02:28.351Z"
+          },
+          {
+            "type": "assistant",
+            "text": "The search results don't show an exact match for \"Intent Swap 合约设计\". Let me try a more specific search or search in Wiki.",
+            "timestamp": "2026-02-26T04:02:38.846Z"
+          },
+          {
+            "type": "assistant",
+            "text": "搜索结果中没有找到完全匹配的文档。让我在 Wiki 中搜索。",
+            "timestamp": "2026-02-26T04:02:39.558Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "mcp__claude_ai_OKOne_Lark_MCP__searchWiki",
+            "input": {
+              "page_size": 10,
+              "query": "Intent Swap 合约设计"
+            },
+            "timestamp": "2026-02-26T04:02:40.081Z"
+          },
+          {
+            "type": "assistant",
+            "text": "找到了！让我获取文档内容。",
+            "timestamp": "2026-02-26T04:02:55.258Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "mcp__claude_ai_OKOne_Lark_MCP__getDocumentContent",
+            "input": {
+              "documentId": "Xd7adUsuYoirTbxVfk9lCHM5gab"
+            },
+            "timestamp": "2026-02-26T04:02:55.735Z"
+          },
+          {
+            "type": "assistant",
+            "text": "The document content has been retrieved. Let me format it nicely for the user.",
+            "timestamp": "2026-02-26T04:03:07.091Z"
+          },
+          {
+            "type": "assistant",
+            "text": "以下是 **Intent Swap 合约设计** 文档内容：\n\n---\n\n## 术语解释\n\n| # | Terminology | Description |\n|---|---|---|\n| 1 | **Clearing Price / 清算价** | 一次 batch 结算中，每个 token 对应一个价格 `clearingPrices[i]`，结算时使用该价格计算成交数量，并校验订单的 limit price 被满足 |\n| 2 | **CoW Order / CoW 订单** | 兼容 CoW Protocol（GPv2）的 `GPv2Order.Data` 订单结构，支持 sell/buy、部分成交、validTo、feeAmount、receiver、appData 等字段 |\n| 3 | **Trade / 成交指令** | `GPv2Trade.Data`，引用订单并指定 `executedAmount`（部分成交时的执行数量） |\n| 4 | **Settlement / 结算合约** | 核心入口 `settle()`（batch）与 `swap()`（Balancer fast-path），只有通过 `authenticator.isSolver(msg.sender)` 的 solver 才能调用 |\n| 5 | **VaultRelayer / 资金中继** | 仅允许由 Settlement（creator）调用；用于从用户账户汇集资产到 Settlement |\n| 6 | **Interaction / 交互** | `interactions[0..2]` 三段任意合约调用：pre / intra / post，用于授权、路由 swap、费用分配等 |\n| 7 | **ETH Flow / 原生币流** | 用户把 ETH 预存进 EthFlow 合约，映射为 CoW order 并用 EIP-1271 签名 |\n| 8 | **Uniswap Permit2** | 通用授权/转账合约，通过签名授权执行 transferFrom |\n| 9 | **Referral / 推荐人** | 订单关联的 referrer，referral fee 指给 referrer 的即时分成费用 |\n| 10 | **Solver / 求解者** | 负责撮合与提交结算交易的实体地址，必须通过 authenticator 白名单 |\n| 11 | **Surplus / 正滑点** | 实际成交价格优于用户 limit price 时产生的额外收益差额 |\n\n---\n\n## 设计目标\n\n**3.1 合约设计要点：**\n- **支持 Clear price**：结算输入 `tokens[]` 与 `clearingPrices[]`，校验 `fromAmount * sellPrice \u003e= toAmount * buyPrice`\n- **支持 CoW 订单**：使用 `GPv2Order.Data` 结构，支持 EIP-712 / eth_sign / EIP-1271 / PreSign 签名方案\n- **支持 interactions** 三段扩展（Permit2、费用分配、gas rebate 等）\n\n**3.2 授权方式：**\n- **Token Approve（传统）**：用户对 `vaultRelayer` 做 approve\n\n**3.3 Fund Flow：**\n- Non-Native 通过 Settlement 的 `settle()` 完成批结算\n\n---\n\n## 合约架构\n\n| 模块 | 职责 |\n|------|------|\n| **Settlement** | order 恢复 signer、校验价格/有效期、计算成交数量、汇集资金、支付买入资产、执行 interactions |\n| **TokenApprove** | 仅允许 Settlement 调用；从用户汇集卖出资产到 Settlement |\n| **FeeModule** | referral/solver/surplus/gas rebate 的统一计算与分账记账 |\n\n---\n\n## 核心数据结构\n\n### OrderLib.Data（用户离线签名）\n\n```solidity\nstruct CommissionInfo {\n    uint feePercent;               // 分佣费率, decimal 9, 上限 3%\n    address referrerWalletAddress;  // 分佣接收地址\n    uint flag;                      // from/to token 分佣标识\n}\n\nstruct Data {\n    IERC20 fromTokenAddress;        // 卖出代币\n    IERC20 toTokenAddress;          // 买入代币\n    address owner;                  // 需与签名恢复的 signer 相同\n    address receiver;               // 接收地址 (address(0) = owner)\n    uint256 fromTokenAmount;        // 卖出数量（含 fromToken 分佣）\n    uint256 toTokenAmount;          // 最小买入数量\n    uint32 validTo;                 // 过期时间戳\n    bytes32 appData;                // 应用元数据\n    string swapMode;                // 当前仅支持 \"exactIn\"\n    bool partiallyFillable;         // 是否允许部分成交\n    CommissionInfo[] commissionInfos; // 分佣信息\n}\n```\n\n### TradeLib.Data（solver 提交）\n\n```solidity\nstruct SolverFeeInfo {\n    uint feePercent;    // solver Fee rate, decimal 9, 上限 100%\n    address solverAddr; // solver fee receiver\n    uint flag;          // from/to token 标识\n}\n\nstruct Data {\n    uint256 fromTokenAddressIndex;\n    uint256 toTokenAddressIndex;\n    address owner;\n    address receiver;\n    uint256 fromTokenAmount;\n    uint256 toTokenAmount;\n    uint32 validTo;\n    bytes32 appData;\n    uint256 flags;              // order kind + fill mode + signature scheme\n    uint256 executedAmount;     // 部分成交数量\n    CommissionInfo[] commissionInfos;\n    bytes signature;\n    SolverFeeInfo solverFeeInfo;\n}\n```\n\n### flags 编码规则\n\n```\nbit | 31...  | 6 | 5 | 4 | 3 | 2 | 1 | 0 |\n    | reserved |   |   |   |   |   |   |   |\n                 签名方案  | buy |卖出余额 |部分|类型|\n                 00=EIP712  balance  mode   fill kind\n                 01=eth_sign\n                 10=EIP1271\n                 11=pre_sign\n```\n\n---\n\n## Settle 入口\n\n```solidity\nfunction settle(\n    uint256 settleId,\n    IERC20[] calldata tokens,\n    uint256[] calldata clearingPrices,\n    TradeLib.Data[] calldata trades,\n    InteractionLib.Data[][3] calldata interactions,\n    SettlementTypes.SurplusFeeInfo calldata surplusFeeInfo\n) external nonReentrant onlySolver\n```\n\n---\n\n## 链上取消订单\n\n```solidity\nfunction invalidateOrder(bytes calldata orderUid) external {\n    (, address owner, ) = orderUid.extractOrderUidParams();\n    require(owner == msg.sender, \"caller does not own order\");\n    filledAmount[orderUid] = type(uint256).max;\n    emit OrderInvalidated(owner, orderUid);\n}\n```\n\n---\n\n## 合约事件\n\n| 事件 | 描述 |\n|------|------|\n| **Trade** | 每笔交易 emit，记录 owner/fromToken/toToken/fromAmount/toAmount/orderUid |\n| **Settlement** | batch 结算完成时 emit，记录 solver 地址和 settleId |\n| **CommissionFeePaid** | 分佣支付时 emit |\n| **SolverFeePaid** | solver 收费时 emit |\n| **SurplusFeePaid** | surplus 分配给 solver 时 emit |\n| **SurplusFeeUserPaid** | surplus 分配给用户时 emit |\n| **OrderInvalidated** | 用户链上取消订单时 emit |\n\n---\n\n## 预发环境地址（ETH）\n\n| 合约 | 地址 |\n|------|------|\n| tokenApprove | `0xfFb8322DEEeADF0d61589211493Fb2Dc668D3CC0` |\n| settlement | `0x1a34E1e604D8a55405172C0717B17F7631d5f265` |\n| solver | `0xaFe9d55A5a4e90bBBabBa0327BF72196B5683596` |\n| approveProxy | `0xBb686278C6EB5B0a9Cc4406F8Db5A79BfaF53a99` |\n| dexRouter | `0xDcB7028E5EAA1d7bB82B7152Cb0e7adC12e7457c` |\n\n**EIP-712 Domain**: name=`OKX Intent Swap`, version=`v1.0.0`, chainId=`1`",
+            "timestamp": "2026-02-26T04:03:52.890Z"
+          },
+          {
+            "type": "user",
+            "text": "这个文档是之前写的，查看当前最新代码，有没有不合理之处以及需要补充的地方，先不写入",
+            "timestamp": "2026-02-26T04:04:55.427Z"
+          },
+          {
+            "type": "assistant",
+            "text": "The user wants me to compare the Lark document with the current codebase to find discrepancies, outdated information, or missing details. Let me explore the current code thoroughly.",
+            "timestamp": "2026-02-26T04:04:59.254Z"
+          },
+          {
+            "type": "assistant",
+            "text": "Let me explore the current codebase to compare with the document.",
+            "timestamp": "2026-02-26T04:04:59.787Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Task",
+            "input": {
+              "description": "Explore contract architecture",
+              "prompt": "Thoroughly explore the codebase at /Users/oker/Web3-DEX-EVM-IntentSwap to understand the full contract architecture. I need to compare it against a design document.\n\nPlease find and report:\n\n1. All Solidity source files and their locations (under src/, contracts/, etc.)\n2. The main Settlement contract - its full settle() function signature, all public/external functions\n3. OrderLib.Data struct - exact fields\n4. TradeLib.Data struct - exact fields  \n5. InteractionLib.Data struct\n6. CommissionInfo struct\n7. SolverFeeInfo struct\n8. SurplusFeeInfo struct\n9. All events defined across contracts\n10. The TokenApprove / VaultRelayer contract\n11. Any FeeModule or fee-related contracts\n12. EIP-712 domain name and version constants\n13. The invalidateOrder function\n14. Flag encoding in TradeLib\n15. Any other important structs, modifiers, or access control mechanisms\n\nBe very thorough - read the actual contract source files completely. Report exact struct definitions, function signatures, and event definitions.",
+              "subagent_type": "Explore"
+            },
+            "timestamp": "2026-02-26T04:05:06.885Z"
+          },
+          {
+            "type": "assistant",
+            "text": "Now I have a comprehensive view of the current codebase. Let me compare it with the Lark document to identify discrepancies, outdated information, and missing details.\n\nKey differences I can identify:\n\n1. **OrderLib.Data.swapMode** - Document says `string swapMode`, but code uses `bytes32 swapMode`. This is a significant difference for EIP-712 signing.\n\n2. **CommissionInfo field types** - Document says `uint feePercent`, `uint flag`, but code uses `uint256 feePercent`, `uint256 flag`. While `uint` is an alias for `uint256` in Solidity, it's worth noting for clarity.\n   \n3. **Trade flags encoding** - The document describes CoW Protocol's original flag layout, but the actual implementation differs significantly. The code uses bit 0 for swapMode (must be 0 for exactIn), bit 1 for partiallyFillable, bits 2-4 as reserved, and bits 5-6 for the signing scheme—whereas the document maps these bits to order kind, balance modes, and signature scheme in a different arrangement.\n\n4. **SurplusFeeInfo structure** - The field names appear consistent between documentation and code with `trimReceiver`, but I need to verify the feePercent logic where 0% defaults to the order's receiver and 100% routes entirely to the surplus fee receiver.\n\n5. **SurplusFeePaid event discrepancy** - The document indicates this event should include an `orderUID` parameter, but the actual event definition doesn't have it. There's a note in Chinese mentioning the fee paid to the solver without orderUID, which seems to contradict the struct definition shown in the documentation.\n\n6. **SurplusFeeUserPaid event mismatch** - The documented version includes a `feePercent` parameter alongside `feeAmount`, but the actual code only has `orderUID`, `token`, `userAddress`, and `feeAmount`. The documentation appears to have an extra field that doesn't exist in the implementation.\n\n7. **Trade event parameter naming discrepancy** - The code uses `fromTokenAmount` and `toTokenAmount`, while the documentation lists them as `fromAmount` and `toAmount`. The parameter names don't align between the two sources.\n\n8. **ManagerChanged event is missing** - The documentation references a `ManagerChanged` event, but the actual implementation uses OpenZeppelin's `Ownable` pattern with `OwnershipTransferred` instead.\n\n9. **Settlement process undocumented** - The code implements a 9-phase settlement mechanism that the documentation completely omits, which is a major gap.\n\n10. **FeeLib configuration not documented** - Several important constants and validation rules aren't mentioned in the docs: the commission denominator, maximum total commission percentage cap of 3%, the limit of 3 commission entries, and various flag bit masks for token commission handling.\n\n11. **SurplusFeeInfo constraints** - The code enforces a 50% ceiling on fee percentages that the documentation doesn't specify, and post-interactions are restricted to self-calls only without any mention in the docs.\n\n12. **Solver authentication mismatch** - The documentation describes an `authenticator.isSolver()` check, but the implementation uses a straightforward `solvers` mapping with an `onlySolver` modifier instead of a separate authenticator contract.\n\n13. **Component naming discrepancies** - The docs call it \"VaultRelayer\" while the code splits this into \"TokenApproveProxy\" and \"TokenApprove\" components, and the documentation also misses key abstractions like `SurplusAccumulator` for managing surplus distribution and the `TransferBuilder` pattern.\n\n14. **Balancer references don't apply** - The document references Balancer Vault concepts like external/internal balance management and fast-path swaps, but this implementation doesn't use Balancer at all, and I'm not finding a `swap()` function that the docs mention for the fast-path either.\n\n15. **Need to verify against source** - I should check the actual code files to confirm these discrepancies more carefully.",
+            "timestamp": "2026-02-26T04:06:59.064Z"
+          },
+          {
+            "type": "assistant",
+            "text": "Let me verify a few specific details more closely.",
+            "timestamp": "2026-02-26T04:06:59.065Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/oker/Web3-DEX-EVM-IntentSwap/src/libraries/OrderLib.sol"
+            },
+            "timestamp": "2026-02-26T04:06:59.409Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/oker/Web3-DEX-EVM-IntentSwap/src/libraries/TradeLib.sol"
+            },
+            "timestamp": "2026-02-26T04:06:59.872Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/oker/Web3-DEX-EVM-IntentSwap/src/libraries/SettlementTypes.sol"
+            },
+            "timestamp": "2026-02-26T04:07:00.363Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/oker/Web3-DEX-EVM-IntentSwap/src/Settlement.sol"
+            },
+            "timestamp": "2026-02-26T04:07:04.818Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/oker/Web3-DEX-EVM-IntentSwap/src/libraries/FeeLib.sol"
+            },
+            "timestamp": "2026-02-26T04:07:05.403Z"
+          },
+          {
+            "type": "assistant",
+            "text": "Now I have all the information I need to compare the Lark document with the actual code. Let me compile the discrepancies and missing items.\n\nLet me also check the Interaction restriction - the document says \"target != TokenApprove 地址\" but the code actually checks for both `tokenApproveProxy` AND `self` (Settlement). Let me verify.\n\nLooking at Settlement.sol lines 693-701:\n```solidity\nfunction _executeInteractions(InteractionLib.Data[] calldata interactions) private {\n    for (uint256 i = 0; i \u003c interactions.length; ++i) {\n        InteractionLib.Data calldata ix = interactions[i];\n        require(ix.target != address(this), \"forbidden self-call\");\n        require(ix.target != tokenApproveProxy, \"forbidden interaction\");\n        InteractionLib.execute(ix);\n        emit Interaction(ix.target, ix.value, InteractionLib.selector(ix));\n    }\n}\n```\n\nSo the code forbids both `self` AND `tokenApproveProxy`, but the document only mentions the TokenApprove restriction. I also notice the document references a `ManagerChanged` event that doesn't actually appear in the code.\n\nComparing the Trade event parameters, the document uses `fromAmount` and `toAmount`, while the actual code has `fromTokenAmount` and `toTokenAmount`. More importantly, the `toTokenAmount` in the code includes the surplus bonus on top of the user payout, which isn't documented. I'm also noticing the document mentions a `swap()` function that doesn't exist in the current implementation, and I need to verify what the SurplusFeeUserPaid event actually captures.\n\nLooking at the event definitions, the document shows `SurplusFeeUserPaid` with a `feePercent` parameter, but the code only has `feeAmount`. The SurplusFeePaid event is even more different—the document includes `orderUID`, `trimAddress`, `feePercent`, and `flag` parameters that either don't exist or are named differently in the actual code.\n\nThere's also an internal contradiction in the document itself: the description says the fee doesn't include orderUID, yet the event definition shows it does. Beyond the event mismatches, the document references Balancer-specific functions and concepts like `swap()` and Vault interactions that aren't present in this implementation.\n\nLooking at what's actually missing from the documentation, there are several critical components: the nine-phase settlement mechanism, the SurplusAccumulator struct with its pro-rata distribution logic, the 0.98% per-order surplus fee cap, interaction restrictions on pre/mid/post phases, the free storage functions, token index ordering requirements, the netFromForSwap concept, and the distinction between ToC and ToB fee flows. The document also doesn't mention the supporting libraries like TransferLib and SafeMath.\n\nThere's also a validation check that prevents native ETH from being used as the fromToken.",
+            "timestamp": "2026-02-26T04:10:02.608Z"
+          },
+          {
+            "type": "assistant",
+            "text": "对比完成。以下是文档与当前代码之间的**不合理之处**和**需要补充的内容**：\n\n---\n\n## 一、文档与代码不一致（需修正）\n\n### 1. `OrderLib.Data.swapMode` 类型错误\n- **文档**: `string swapMode`\n- **代码**: `bytes32 swapMode`（值为 `keccak256(\"exactIn\")`）\n- **影响**: 这影响 EIP-712 签名哈希，类型不对会导致前端签名失败\n\n### 2. `CommissionInfo` 字段类型不精确\n- **文档**: `uint feePercent`, `uint flag`\n- **代码**: `uint256 feePercent`, `uint256 flag`\n- 虽然 Solidity 中 `uint` == `uint256`，但 EIP-712 type hash 中写的是 `uint256`，文档应保持精确\n\n### 3. Trade `flags` 编码规则描述过时\n- **文档**: 沿用 CoW Protocol 原始 flag 布局（bit 0 = sell/buy kind, bits 2-4 = balance mode）\n- **代码**: 实际已简化：\n  - bit 0: swapMode（必须为 0 = exactIn，否则 revert）\n  - bit 1: partiallyFillable\n  - bits 2-4: **reserved（不使用）**\n  - bits 5-6: signing scheme\n  - 没有 balance mode bits，已移除 Vault/internal/external 余额概念\n\n### 4. Trade 事件参数名不一致\n- **文档**: `fromAmount`, `toAmount`\n- **代码**: `fromTokenAmount`, `toTokenAmount`\n\n### 5. `SurplusFeeUserPaid` 事件多了一个参数\n- **文档**: 有 `uint feePercent` 参数\n- **代码**: 没有 `feePercent`，只有 `(bytes orderUID, address indexed token, address indexed userAddress, uint256 feeAmount)`\n\n### 6. `SurplusFeePaid` 事件多了 `orderUID`\n- **文档**: event 定义中包含 `bytes orderUID`\n- **代码**: 没有 `orderUID`，只有 `(address indexed token, address indexed trimAddress, uint256 feePercent, uint256 feeAmount, uint256 flag)`\n- 文档描述说\"不带 orderUID\"但 event 定义却写了，自相矛盾\n\n### 7. `ManagerChanged` 事件不存在\n- **文档**: 列出了 `ManagerChanged(address newManager, address oldManager)`\n- **代码**: 使用 OpenZeppelin `Ownable`，对应事件是 `OwnershipTransferred(address previousOwner, address newOwner)`\n\n### 8. `authenticator.isSolver()` 描述过时\n- **文档**: 提到 \"通过 `authenticator.isSolver(msg.sender)` 的 solver\"，暗示有独立的 authenticator 合约\n- **代码**: 已简化为 Settlement 合约内置 `mapping(address =\u003e bool) private solvers` + `onlySolver` modifier，没有独立 authenticator\n\n### 9. Settlement 术语说\"核心入口 `settle()` 与 `swap()`（Balancer fast-path）\"\n- **代码**: 没有 `swap()` 函数，已移除 Balancer fast-path\n\n### 10. Interaction 限制描述不完整\n- **文档**: \"target != TokenApprove 地址\"\n- **代码**: pre/mid interaction 同时限制 `target != address(this)` AND `target != tokenApproveProxy`；post interaction 则**必须** `target == address(this)`\n\n### 11. 资金来源描述过时\n- **文档**: \"用户资产来源可以是 ERC20 余额、Vault external/internal 余额，或通过 Permit2\"\n- **代码**: 只支持 ERC20 余额（通过 TokenApproveProxy），没有 Vault 和 Permit2 原生支持\n\n---\n\n## 二、文档缺失需补充的内容\n\n### 1. 结算 9 阶段流程\n文档没有描述 `settle()` 内部的执行阶段，当前代码有清晰的 9 个 phase：\n1. Pre-swap interactions\n2. Compute all transfers（验证订单、计算费用）\n3. Fund pulls（USER → Settlement/recipients）\n4. ToB fromToken fees（Settlement → fee recipients）\n5. Swap interactions（DEX swap）\n6. Payouts（Settlement → users）\n7. **Surplus distribution**（剩余余额按权重分配）\n8. Post-settlement interactions（仅限 self-call，用于 storage cleanup）\n9. Emit trade events\n\n### 2. Surplus 分配机制\n文档只简单提到\"surplus fee\"概念，缺少：\n- **Pro-rata 权重分配**：按 `netFromForSwap`（from-side）和 `toGross`（to-side）加权分配\n- **SurplusFeeInfo.feePercent 上限**: ≤ 50%（`5e8`）\n- **Per-order surplus fee cap**: 0.98%（`QUOTE_IMPROVEMENT_FEE_CAP_PERCENT = 9_800_000`）\n- `SurplusAccumulator` 结构和 dust 处理逻辑\n\n### 3. ToC / ToB 收费模型\n文档没有区分两种收费资金流向：\n- **ToC (To Customer)**: 用户直接向 referral/solver 支付（USER → recipient，通过 `TokenApproveProxy.claimTokens`）\n- **ToB (To Business)**: 先汇入 Settlement，再由合约分发（USER → Settlement → recipient）\n- 由 `CommissionInfo.flag` 的 bit 253 (`IS_TO_B`) 控制\n\n### 4. FeeLib 常量和验证规则\n- `COMMISSION_DENOM = 1e9`（精度分母）\n- `COMMISSION_MAX_TOTAL_PERCENT = 30_000_000`（3% 上限）\n- `MAX_COMMISSION_ENTRIES = 3`（最多 3 条分佣）\n- Flag bitmask: `FROM_TOKEN_COMMISSION` (bit 255), `TO_TOKEN_COMMISSION` (bit 254), `IS_TO_B` (bit 253)\n- 所有 commission 方向必须一致（不能 from/to 混合）\n- 所有 commission 的 isToB flag 必须一致\n- Solver fee 方向必须与 commission 方向一致\n\n### 5. Trade 事件的 `toTokenAmount` 含义\n代码中 Trade 事件的 `toTokenAmount` = `outTransfers[idx].amount + bonuses[idx]`，即**包含了 surplus bonus**，文档只说\"用户实际得到的数量\"，应明确包含 surplus\n\n### 6. `freeFilledAmountStorage` / `freePreSignatureStorage`\n代码新增的 storage 清理函数，仅在 post-interaction 阶段通过 self-call 调用，可为过期订单回收 gas refund\n\n### 7. `toTokenAddressIndex` 非递减要求\n代码强制 trades 数组中 `toTokenAddressIndex` 必须非递减排序，用于优化 surplus 分配的去重逻辑\n\n### 8. Native ETH 限制\n代码中 `_requireNotNativeETH` 检查：fromToken 不能是 native ETH（`0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE`），但 surplus 分配支持 ETH balance\n\n### 9. `TradeInfo` / `ExecutionResult` / `TransferBuilder` 等内部结构\n这些是结算计算层的核心数据结构，文档完全没有提及\n\n### 10. ETH Flow 模式\n文档提到了 ETH Flow / 原生币流，但当前代码中没有 `CoWSwapEthFlow` 合约实现\n\n### 11. Permit2\n文档提到了 Uniswap Permit2，但当前代码中没有原生 Permit2 集成（可通过 pre-interaction 实现，但不是内建支持）\n\n---\n\n## 三、总结优先级\n\n| 优先级 | 问题 | 类型 |\n|--------|------|------|\n| **P0** | `swapMode` 类型 `string` → `bytes32` | 影响签名 |\n| **P0** | flags 编码规则已完全改变 | 影响集成 |\n| **P0** | 事件定义不一致（SurplusFeeUserPaid/SurplusFeePaid/Trade） | 影响链下解析 |\n| **P1** | 移除 Vault/Balancer/swap() 相关描述 | 过时内容 |\n| **P1** | 补充 9 阶段结算流程 | 关键缺失 |\n| **P1** | 补充 Surplus 分配机制细节 | 关键缺失 |\n| **P1** | 补充 ToC/ToB 收费模型 | 关键缺失 |\n| **P2** | 补充 FeeLib 常量和验证规则 | 重要参考 |\n| **P2** | ManagerChanged → OwnershipTransferred | 事件名错误 |\n| **P2** | authenticator → 内置 solvers mapping | 架构变更 |",
+            "timestamp": "2026-02-26T04:10:02.608Z"
+          },
+          {
+            "type": "user",
+            "text": "可以读到块里的内容吗，比如4.4 收费\n4.4.1  referral fee（实时收费）设计原则: \n- 可選擇收在 fromToken 或 toToken\n- 在qoute階段，即帶referralFee, referralfeeToken,referralAddress參數，讓solver在qoute階段即考慮referralFee做報價\n- 百分比（%）可配置, 精度为9位\n- 收益實時分佣\n- 支持子母节点分佣+OKX 收费\n- 针对partial fill订单会按照成交比例收取",
+            "timestamp": "2026-02-26T04:10:02.704Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "mcp__claude_ai_OKOne_Lark_MCP__getWikiNode",
+            "input": {
+              "token": "Og2ywUSpOioPezkRlKUlfOnkgRc"
+            },
+            "timestamp": "2026-02-26T04:10:08.078Z"
+          },
+          {
+            "type": "assistant",
+            "text": "The `getDocumentContent` API only returns plain text content, which means it strips out formatting and block content like synced blocks. The document content I retrieved earlier does have the fee section but it seems the \"块\" (block) content might not be fully captured by the plain text API.\n\nLet me look at the document content again. The user is asking about section 4.4 which covers the fee design. Looking at the content I already retrieved, I see:\n\n```\n收费\n referral fee（实时收费）\n\n确认referral fee foud flow, 尤其是C端, fromToken分佣\n\n solver fee（实时收费）\n surplus fee（实时收费）\n```\n\nThis is very sparse - the \"Synced Block\" content within those sections is not being retrieved by the plain text API. The user is telling me that there's more detailed content in those blocks that they can see but I cannot. The Lark API's `getDocumentContent` returns plain text, which doesn't include the content of embedded \"Synced Blocks\" (同步块). These are essentially embedded/linked content blocks in Lark documents that have their own content. I need to be transparent with the user about this limitation.",
+            "timestamp": "2026-02-26T04:11:27.778Z"
+          },
+          {
+            "type": "assistant",
+            "text": "很遗憾，Lark 的 `getDocumentContent` API 返回的是纯文本内容，**无法读取 Synced Block（同步块）内部的内容**。我之前获取到的 4.4 收费部分只有这些：\n\n```\n收费\n referral fee（实时收费）\n\n确认referral fee foud flow, 尤其是C端, fromToken分佣\n\n solver fee（实时收费）\n\n surplus fee（实时收费）\n```\n\n同步块的详细内容（如你提到的设计原则）被 API 过滤掉了。\n\n你可以把 4.4 收费章节的完整内容粘贴给我，我来对比当前代码看是否有不一致或需要补充的地方。",
+            "timestamp": "2026-02-26T04:11:30.512Z"
+          },
+          {
+            "type": "user",
+            "text": "设计原则: \n- 可選擇收在 fromToken 或 toToken\n- 在qoute階段，即帶referralFee, referralfeeToken,referralAddress參數，讓solver在qoute階段即考慮referralFee做報價\n- 百分比（%）可配置, 精度为9位\n- 收益實時分佣\n- 支持子母节点分佣+OKX 收费\n- 针对partial fill订单会按照成交比例收取\n\n关键数据结构:\n struct CommissionInfo {\n    uint feePercent;               // commission rate, in decimal 9, with limit 3%\n    address referAddress;      // commission referal receiver\n    uint flag;                 // compact flag to indicate from/to token commission\n}\nflag组装:\nFROM_TOKEN_COMMISSION = 1 \u003c\u003c 255  // 说明是否是fromToken commission\nTO_TOKEN_COMMISSION = 1 \u003c\u003c 254    // 是否是toToken commission\nIS_TO_B = 1 \u003c\u003c 253                // 是否是to b订单\n\nLABEL_OKX = 1 \u003c\u003c 248               //refer地址是否是OKX 收费地址,  合约不做处理, 由offchain解析\nLABEL_PARENT = 1 \u003c\u003c 247            //refer地址是否是母节点分佣�ssionInfo[0].feePercent + CommissionInfo[1].feePercent + CommissionInfo[2].feePercent\u003c= 30000000\n关于分佣数量的计算如下:\n与DexRouter的fromToken分佣不一致!\nexecutedSellAmount = order.partialFill ? executedAmount : order.sellAmount\nfrom_commission_amount1 = executedSellAmount * CommissionInfo[0].feePercent / 10**9\nfrom_commission_amount2 = executedSellAmount * CommissionInfo[1].feePercent / 10**9\nfrom_commission_amount3 = executedSellAmount * CommissionInfo[2].feePercent / 10**9\n关于计算公式的说明:\n多地址的FromToken分佣, 根据executedSellAmount来算出需要分佣的数量. 即:\n比如用户在前端总共要兑换100个token, 允许部分成交, 分佣比例分别是0.02, 0.01, 0.001, 且是fromToken分佣, 假设成交90个token, 那么具体的计算如下:\norder.sellAmount = 100\nexecutedAmount = 90\nsellPrice = 1\nbuyPrice = 1\nfrom_commission_amount1 = 90 * 0.02 = 1.8\nfrom_commission_amount2 = 90 * 0.01 = 0.9\nfrom_commission_amount3 = 90 * 0.001 = 0.09\n\nuser_swap_amount = nt + CommissionInfo[2].feePercent\u003c= 30000000\n关于分佣数量的计算如下:\nexecutedSellAmount = order.partialFill ? executedAmount : order.sellAmount\nexecutedBuyAmount = executedSellAmount.mul(sellPrice).ceilDiv(buyPrice);\nto_commission_amount1 = executedBuyAmount * CommissionInfo[0].feePercent / 10**9\nto_commission_amount2 = executedBuyAmount * CommissionInfo[1].feePercent / 10**9\nto_commission_amount3 = executedBuyAmount * CommissionInfo[2].feePercent / 10**9\n关于计算公式的说明:\n多地址的FromToken分佣, 也是根据executedAmount来算出需要分佣的数量. 即:\n比如用户在前端总共要兑换100个token, 允许部分成交, 分佣比例分别是0.02, 0.01, 0.001, 且是toToken分佣, 假设成交90个token, 那么具体的计算如下:\norder.sellAmount = 100\nexecutedAmount = 90\nsellPrice = 1\nbuyPrice = 1\nexecutedBuyAmount = 90 * 1 / 1 = 90\nto_commission_amount1 = 90 * 0.02 = 1.8\nto_commission_amount2 = 90 * 0.01 = 0.9\nto_commission_amount3 = 90 * 0.001 = 0.09\n\nuser_gained_amounttoken为ERC20时有区别:\n- B端\n  - USER -\u003e OKX Contract -\u003e Referral Addr\n  - 解释: token先从USER的账户划转到OKX 合约中, 然后再从OKX 合约中划转到Referral 地址\n- C端\n  - USER -\u003e Referral Addr\n  - 解释: token直接从USER账户划转到referral 地址\n分佣事件:\nCommission fee\nevent CommissionFeePaid(\n    bytes orderUID,\n    address indexed token,\n    address indexed referral,\n    uint feePercent,\n    uint feeAmount,\n    uint flag\n   )\nOrderUID: \nToken: 分佣的token地址, 0xeeee..代表Native token\nReferral: 分佣的referral地址\nfeePercent: 分佣的比例\nAmount: 分佣的token数量\nFlag: 传入的flag信息, 包括from/to, isToB等信息以及自定义的信息,比如平台费,子母分佣等. 合约不做任何修改,直接抛出\n设计原则: \n- solverFee包含了兩個部分：\n  - solver針對訂單收取的手續費\n  - solver代替user支付的gas fee與交易成本\n- Solver 在qoute 階段響應solverfeePercent,solverfeeToken,solverFeetokenAmount, solverFeeReceiverAddress等參數，由solver自報價中扣除，solver自行決定要收取多少solverFee，solver自行計算其交易利潤與交易成本，並考量是否能提供較佳報價，作為系統平台方，只針對報價結果評選最佳報價，其餘交由solver自行決定\n- referral fee 有效开启时（任一 feePercent\u003e0），solver fee 必须同方向；无 referral 时 solver 可任意方向\n- 收益收益實時分佣去solverAddress\n关键数据结构:\nstruct SolverFeeInfo {\n    uint feePercent;               // solver Fee rate, in decimal 9, with limit 1%\n    address solverAddr;        // solver fee receiver\n    uint flag;                 // compact flat to indicate from/to token solver fee charge\n}\nflag组装:\nFROM_TOKEN_SOLVER_FEE = 1 \u003c\u003c 255  /t = order.partialFill ? executedAmount : order.sellAmount\nfrom_solver_fee_amount = executedSellAmount * SolverFeeInfo.feePercent / 10**9\n关于计算公式的说明:\n多地址的FromToken分佣, 根据executedSellAmount来算出需要分佣的数量. 即:\n比如用户在前端总共要兑换100个token, 允许部分成交, solver fee的比例是0.02, 且是fromToken收取, 假设成交90个token, 那么具体的计算如下:\norder.sellAmount = 100\nexecutedAmount = 90\nsellPrice = 1\nbuyPrice = 1\nfrom_solver_fee_amount = 90 * 0.02 = 1.8\nTo Token Solver Fee:\n其中, 针对rate的要求如下:\nSolverFeeInfo.feePercent \u003c= 30000000\n关于分佣数量的计算如下:\nexecutedSellAmount = order.partialFill ? executedAmount : order.sellAmount\nexecutedBuyAmount = executedSellAmount.mul(sellPrice).ceilDiv(buyPrice);\nto_solver_fee_amount = executedBuyAmount * CommissionInfo[0].feePercent / 10**9\n关于计算公式的说明:\n多地址的FromToken分佣, 也是根据executedAmount来算出需要分佣的数量. 即:\n比�nt1 = 90 * 0.02 = 1.8\nto_commission_amount2 = 90 * 0.01 = 0.9\nto_commission_amount3 = 90 * 0.001 = 0.09\n\nto_solver_fee_amount = 90 * 0.01 = 0.9\n\nSolver收费事件:\nsolver fee\nevent SolverFeePaid(\n    bytes orderUID,\n    address indexed token,\n    address indexed sovlerAddr,\n    uint feePercent,\n    uint feeAmount,\n    uint flag\n   )\nToken: solver fee的token地址, 0xeeee..代表Native token\nsovlerAddr: sovler收费的地址\nfeePercent: solver收费的比例\nAmount: solver收费的token数量\nFlag: 传入的flag信息, 包括from/to, isToB等信息, 合约不做任何修改,直接抛出\n結算時分配solver fee時emit，紀錄solver fee資訊\n针对solver fee的上限说明:\nSolver fee的上限是100%, 即solver可以设置拿走该笔订单所有的fromToken作为solver fee. 合约中会检查订单中的buyAmount, 实际确认用户收到的数量必须大于等于buyAmount. 即solver设置solver fee=100%, 但是由于不满足订单的buyAmount限制, 该笔交易仍然不会成交.设计原则:\n- 定義：成交價格優於使用者設定的限價時，會產生 surplus. 即用户支付完referral fee, solver fee后, 实际得到的数量仍然比通过清算价格计算得到的数量还多\n- AmountOutCalculated = calculate(order.sellAmount, clearing prices, referralFee, solverFee, executedAmount)\n- Suprplus = AmountOutAfterSwap - AmountOutCalculated \u003e 0\n- 50%正滑點歸 solver，50%回到 traderAddress\n- 收取時機：於結算交易（settlement tx）時即時分配\n- 只收ToToken\n- 针对tokenA-\u003etokenB, tokenC-\u003etokenB, 经过兑换发现存在tokenB的正滑点. 此时按照用户的tokenB比例进行分配\n- 默认: 100% to USER.\n关键数据结构:\nstruct SurplusFeeInfo {\n    uint feePercent;                // surplus fee share to surplus Receiver, if 0, then default 100% to order's receiver; if 100%, then 100% to surplus fee Receiver\n    address trimReceiver;       // if surplus Receiver == address(0), then Order's receiver\n    uint flag;                  // reserve f 1\ntokenB_amount_out_calculated = tokenB_receiver1 + tokenB_receiver2 + tokenB_referer_fee + tokenB_solver_fee\nsurplus = tokenB_balance - tokenB_amount_out_calculated\nsurplus_trimReceiver = surplus * SurplusFeeInfo.feePercent / 10**9\nsurplus_receiver_total = surplus - surplus_trimReceiver\nsurplus_receiver1 = surplus_receiver_total * tokenB_receiver1 / (tokenB_receiver1 + tokenB_receiver2)\nsurplus_receiver2 = surplus_receiver_total - surplus_receiver1\n关于计算公式的说明:\n比如用户在前端总共要兑换100个token, 允许部分成交, 分佣比例是0.01, solver fee是0.01, surplus rate是0.5 且是toToken分佣, toToken收取solver费, 假设成交90个token, 那么具体的计算如下:\norder.sellAmount = 100\nexecutedAmount = 90\nsellPrice = 1\nbuyPrice = 1\nexecutedBuyAmount = 90 * 1 / 1 = 90\nto_commission_amount = 90 * 0.01 = 0.09\nto_solver_fee_amount = 90 * 0.01 = 0.09\ntokenB_receiver1 = 90 - 0.09 - 0.09\namount_balance_after_swap = 91\ntokenB_amount_out_calculated = tokenB_receiver1 + to_solverurplus_trimReceiver =  surplus * SurplusFeeInfo.feePercent / 10**9 = 0.5\nsurplus_receiver_total = surplus - surplus_trimReceiver = 0.5\nsurplus_receiver1 = surplus_receiver_total * tokenB_receiver1 / tokenB_receiver1 = 0.5\n\nsurplus事件:\nA-\u003eB, C-\u003eB, B 100,\n50 -\u003e surplusFeeAddress 不抛OrderUID\n50 -\u003e  25 -\u003e A -\u003e 抛UID\n       25 -\u003e C -\u003e 抛UID\nsurplus fee\nevent SurplusFeePaid(\n    bytes orderUID,\n    address indexed token,\n    address indexed trimAddress,\n    uint feePercent,\n    uint feeAmount,\n    uint flag\n)\n\n結算時分配surplus fee時emit，紀錄surplus fee資訊\nSurplus fee User\nevent SurplusFeeUserPaid(\n    bytes orderUID,\n    address indexed token,\n    address indexed userAddress,\n    uint feePercent,\n    uint feeAmount\n)\n\n用于给用户支付surplus时抛出的事件,给用户支付时,会带上orderUID",
+            "timestamp": "2026-02-26T04:14:14.238Z"
+          },
+          {
+            "type": "assistant",
+            "text": "The user has pasted the complete content of section 4.4 (fee design) from the Lark document. Let me now carefully compare this with the actual code to identify discrepancies.\n\nLet me go through each section:\n\n## 4.4.1 Referral Fee\n\n### CommissionInfo struct\n- **Document**: `address referAddress` \n- **Code**: `address referrerWalletAddress`\n- Field name difference!\n\n### CommissionInfo field types\n- **Document**: `uint feePercent`, `uint flag`\n- **Code**: `uint256 feePercent`, `uint256 flag`\n\n\n- Type specificity difference\n\n### Flag bits\nThe flag constants align between the document and code for the main ones: FROM_TOKEN_COMMISSION, TO_TOKEN_COMMISSION, and IS_TO_B all match. The LABEL_OKX and LABEL_PARENT flags are marked as offchain-only in the document, which explains why they're not in the code.\n\nNow I'm looking at the commission calculation logic for the fromToken case, where the document describes how executedSellAmount is determined based on whether it's a partial fill or not.\n\nChecking the toToken commission calculation next...\n\nThe code subtracts fromToken fees first, then calculates the toGross amount from what remains, whereas the document calculates toGross from the full executed amount before any fees are deducted. This is a critical difference in how the two approaches handle fee ordering. So when all commissions are directed to the toToken, the fromToken fees are zero, making `netFromForSwap` equal to `fromGross`. This means the toGross calculation simplifies to `fromGross * fromPrice / toPrice`, which matches the formula in the document. The formulas only align when fees are consistently applied in one direction—either all toToken or all fromToken. So when both commission and solver fees are in fromToken, the total fee deduction happens upfront—`feeResult.totalFee` captures everything—and then I calculate the toToken amount from what's left. The document's user_swap_amount formula aligns with this since it subtracts all fromToken commissions, and the solver fee gets handled separately in its own section. Since the code enforces that fees must be in the same direction, the calculation stays consistent whether it's a single fee type or mixed. Let me dig into the solver fee section to see how it's actually documented.\n\nNow looking at the solver fee limits—the document contradicts itself, mentioning \"1%\" in the struct comment but then saying the limit is 100%, while the code doesn't enforce an explicit percentage cap, only that total fees can't exceed the gross amounts available.\n\nFor the direction constraint, the code validates that when referral fees are active, the solver fee must flow in the same direction as at least one of the referral fees, which aligns with what the document describes.\n\nOn the toToken solver fee formula, there's a discrepancy—the document references `CommissionInfo[0].feePercent` but it should probably be `SolverFeeInfo.feePercent` based on the context.\n\nFor surplus fees, the calculation splits the token balance excess between the trim receiver (taking their fee percentage) and distributing the remainder pro-rata to users, with the code implementing this logic in more granular steps than the document outlines.\n\nI'm noticing the code enforces a per-order surplus fee cap of 0.98% that the document doesn't explicitly mention, and while the document implies a default 50% split between solver and trader, the code validates that the surplus fee percent doesn't exceed 50%.\n\nLooking at how surplus gets distributed, the document only describes allocation for the toToken side using the receiver's share of total toToken amounts, but the code actually distributes surplus across both sides of the trade—it uses toGross for the to-side and netFromForSwap for the from-side, making the mechanism broader than what's documented.\n\nNow examining the event signatures, there's a mismatch: the document includes orderUID in SurplusFeePaid but the code omits it, and the document has feePercent in SurplusFeeUserPaid while the code appears to be missing that field entirely.\n\nI'm also noticing a discrepancy in the surplus token handling—the document specifies \"只收ToToken\" (only ToToken) but the implementation distributes surplus across both fromToken and toToken sides.\n\nLooking at the fund flow for B端/C端 operations, the document describes a direct path from user to either the OKX contract or referral address, but the code routes through a Settlement contract first via a proxy claim mechanism before reaching the final recipient.\n\nNow I'm compiling all the fee-related inconsistencies I've found between the documentation and the actual implementation. The solver fee limit is actually contradictory in the document itself—the struct comment claims \"limit 1%\" but later text says \"上限是100%\", and the code only implicitly bounds it through the total fee checks, meaning it can theoretically reach 100%. So the struct comment's 1% limit is incorrect.\n\nI'm also noticing a typo in the `to_solver_fee_amount` formula where it references `CommissionInfo[0].feePercent` instead of `SolverFeeInfo.feePercent`.\n\nThere's another inconsistency in the documentation around solver fee limits—the fromToken section specifies a 3% cap on `SolverFeeInfo.feePercent`, but the prose explanation claims the limit is 100%, and the actual code enforces no explicit limit beyond the total fee check. I need to verify which constraint is actually correct by looking at the `executedBuyAmount` calculation and how it's implemented in the code.\n\nThe document formula uses the full `executedSellAmount` before any fromToken fee deductions, while the code applies the calculation to `netFromForSwap` after fees are deducted. These are equivalent when commissions are on the toToken side since there are no fromToken fees to subtract, but the behavior diverges when both solver and commission fees are charged on the fromToken side.",
+            "timestamp": "2026-02-26T04:15:29.027Z"
+          },
+          {
+            "type": "assistant",
+            "text": "感谢粘贴完整内容。让我逐条对比代码。",
+            "timestamp": "2026-02-26T04:15:29.149Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/oker/Web3-DEX-EVM-IntentSwap/src/libraries/FeeLib.sol"
+            },
+            "timestamp": "2026-02-26T04:15:30.303Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/oker/Web3-DEX-EVM-IntentSwap/src/Settlement.sol",
+              "limit": 100,
+              "offset": 256
+            },
+            "timestamp": "2026-02-26T04:15:31.180Z"
+          },
+          {
+            "type": "assistant",
+            "text": "对比完成。以下是 4.4 收费章节与当前代码的详细差异分析：\n\n---\n\n## 4.4.1 Referral Fee 差异\n\n### 1. CommissionInfo 字段名不一致\n- **文档**: `address referAddress`\n- **代码**: `address referrerWalletAddress`\n- EIP-712 type hash 使用的也是 `referrerWalletAddress`，前端签名必须匹配\n\n### 2. toToken 分佣的 `executedBuyAmount` 计算基数有偏差\n- **文档**: `executedBuyAmount = executedSellAmount * sellPrice / buyPrice`（基于**全额** executedSellAmount）\n- **代码** (Settlement.sol:265-266):\n  ```\n  netFromForSwap = fromGross - feeResult.totalFee;\n  toGross = netFromForSwap.mul(fromPrice).ceilDiv(toPrice);\n  ```\n  toGross 基于 `netFromForSwap`（**扣除 fromToken 费用后的净额**）\n\n  **但实际上不矛盾**：因为合约强制 commission 方向一致——当选择 toToken 分佣时，不会有 fromToken 费用，`feeResult.totalFee = 0`，此时 `netFromForSwap = fromGross = executedSellAmount`，公式等价。**建议文档补充说明这一逻辑前提**。\n\n### 3. ToC/ToB 资金流向描述正确但不够完整\n文档描述了：\n- B端: USER → OKX Contract → Referral Addr\n- C端: USER → Referral Addr\n\n代码实现一致，但文档缺少关键细节：\n- ToC 模式通过 `TokenApproveProxy.claimTokens(token, user, recipient, amount)` 直接划转\n- ToB 模式通过 `TokenApproveProxy.claimTokens(token, user, settlement, amount)` 先到合约，再 `safeTransfer` 出去\n- **所有 commission 的 isToB flag 必须一致**（不能混合 ToB 和 ToC），代码有 `require(!(seenToB \u0026\u0026 seenToC), \"mixed isToB flags\")`，文档未提及此约束\n\n---\n\n## 4.4.2 Solver Fee 差异\n\n### 4. Solver fee 上限自相矛盾\n文档内存在三处不同说法：\n- struct 注释: \"with limit 1%\"\n- fromToken solver fee 部分: `SolverFeeInfo.feePercent \u003c= 30000000`（3%）\n- 最后的说明: \"Solver fee的上限是100%\"\n\n**代码**：没有显式的百分比上限检查，仅通过 `require(result.totalFee \u003c= fromGross, \"fees exceed from\")` 和 `require(totalFee \u003c= toGross, \"fees exceed to\")` 隐式限制。即 solver fee 实际可以到 100%（减去 commission 部分），但受 `toTokenAmount` 最小值约束。\n\n**结论**：struct 注释的 \"limit 1%\" 和 fromToken 部分的 \"3%\" 都是错误的，应改为\"无显式上限，受 totalFee \u003c= gross 和订单 toTokenAmount 约束\"\n\n### 5. toToken solver fee 公式引用了错误的字段\n- **文档**: `to_solver_fee_amount = executedBuyAmount * CommissionInfo[0].feePercent / 10**9`\n- **应为**: `to_solver_fee_amount = executedBuyAmount * SolverFeeInfo.feePercent / 10**9`\n- 这是文档笔误\n\n---\n\n## 4.4.3 Surplus Fee 差异\n\n### 6. \"只收ToToken\" 描述不准确\n- **文档**: \"只收ToToken\"\n- **代码**: surplus 分配覆盖**所有**剩余 token 余额（包括 fromToken 和 toToken）。代码中 `_executeSurplusDistribution` 收集所有参与 trade 的 unique token（from 和 to 两侧），对每个 token 的合约余额进行 pro-rata 分配\n\n### 7. Surplus 权重计算描述简化\n- **文档**: `surplus_receiver1 = surplus_total * tokenB_receiver1 / (tokenB_receiver1 + tokenB_receiver2)` — 按用户 payout 金额分配\n- **代码**: 权重使用 `toGross`（to-side）和 `netFromForSwap`（from-side），**不是** 用户最终 payout 金额。且同一个 trade 可能同时作为 from-side 和 to-side 参与者（如果某个 token 同时出现在多个 trade 的两侧）\n\n### 8. Per-order surplus fee cap 缺失\n- **文档**: 未提及\n- **代码** (Settlement.sol:35-36):\n  ```solidity\n  uint256 private constant QUOTE_IMPROVEMENT_FEE_CAP_PERCENT = 9_800_000; // 0.98%\n  ```\n  每笔订单的 surplus fee 有 **0.98%** 的上限 cap：\n  ```solidity\n  fee = min(grossShare * feePercent / 1e9, weight * 0.98%)\n  ```\n  这是一个重要保护机制，文档完全缺失\n\n### 9. SurplusFeeInfo.feePercent 上限\n- **文档**: \"50%正滑點歸 solver，50%回到 traderAddress\"（写法像是固定 50/50）\n- **代码**: `require(surplusFeeInfo.feePercent \u003c= 5e8)` — 50% 是**上限**，不是固定值。feePercent 可以是 0~50% 之间任意值。且 `feePercent == 0` 时 100% 归用户\n\n### 10. SurplusFeePaid 事件 — `orderUID` 不存在\n- **文档**: event 定义包含 `bytes orderUID`\n- **代码**: 没有 `orderUID` 参数\n  ```solidity\n  event SurplusFeePaid(address indexed token, address indexed trimAddress, uint256 feePercent, uint256 feeAmount, uint256 flag);\n  ```\n\n### 11. SurplusFeeUserPaid 事件 — 多了 `feePercent`\n- **文档**: 包含 `uint feePercent` 和 `uint feeAmount`\n- **代码**: 只有 `uint256 feeAmount`，没有 `feePercent`\n  ```solidity\n  event SurplusFeeUserPaid(bytes orderUID, address indexed token, address indexed userAddress, uint256 feeAmount);\n  ```\n\n---\n\n## 汇总表\n\n| # | 问题 | 严重度 | 类型 |\n|---|------|--------|------|\n| 1 | `referAddress` → `referrerWalletAddress` | **P0** | 字段名错误，影响签名 |\n| 2 | toToken 分佣基数公式缺少前提说明 | P2 | 描述不完整 |\n| 3 | ToB/ToC 不能混合的约束未提及 | P1 | 缺失 |\n| 4 | Solver fee 上限三处自相矛盾（1%/3%/100%） | **P0** | 错误 |\n| 5 | toToken solver fee 公式引用 `CommissionInfo[0]` 而非 `SolverFeeInfo` | P1 | 笔误 |\n| 6 | Surplus \"只收ToToken\" 不准确，代码覆盖所有 token | **P0** | 描述错误 |\n| 7 | Surplus 权重用 `toGross`/`netFromForSwap`，非 payout 金额 | P1 | 描述不精确 |\n| 8 | Per-order surplus fee cap 0.98% 缺失 | **P0** | 关键缺失 |\n| 9 | Surplus 50/50 是上限而非固定值 | P1 | 描述不精确 |\n| 10 | `SurplusFeePaid` 事件多了 `orderUID` | P1 | 事件定义错误 |\n| 11 | `SurplusFeeUserPaid` 事件多了 `feePercent` | P1 | 事件定义错误 |",
+            "timestamp": "2026-02-26T04:16:19.295Z"
+          },
+          {
+            "type": "user",
+            "text": "帮我分析surplus分配用什么作为基数比较合适，现在是用toGross和netFromForSwap,还是说用用户实际收到也就是用户payout那部分作为基数比较好呢？",
+            "timestamp": "2026-02-26T05:10:00.805Z"
+          },
+          {
+            "type": "assistant",
+            "text": "The user is asking about what base amount should be used for surplus distribution weighting. Let me analyze the current implementation and compare different approaches.\n\nCurrent code uses:\n- `toGross` for to-side weight (the gross toToken amount before deducting toToken fees)\n- `netFromForSwap` for from-side weight (fromGross minus all fromToken fees)\n\nAlternative: Use the user's actual payout amount (toGross - totalToFee, which is what the user actually receives)\n\nLet me think through the implications of each approach carefully.\n\nLet me re-read the surplus distribution code to understand it fully.\n\n\nNow I'm examining how the surplus pool works in `_executeSurplusDistribution`. After all payouts, the remaining balance of each token in the contract gets distributed pro-rata among trades that touched that token, weighted by either the gross to-amount or the net from-amount depending on which side of the trade we're looking at. The key question is whether these weights should reflect the gross amounts or the actual net amounts the user receives.\n\nLet me work through a concrete example with two orders both buying tokenB. Order A sells 100 USDC for tokenB with 3% total fees (2% commission plus 1% solver fee), so it receives 97 tokenB after fees. Order B sells 200 USDC for tokenB with no fees, receiving the full 200 tokenB. With 10 tokenB remaining in the surplus pool, using the gross amounts as weights (100 and 200) would give Order A about 3.33 tokenB and Order B about 6.67 tokenB, whereas weighting by what they actually received (97 and 200) would give Order A about 3.23 tokenB and Order B about 6.77 tokenB.\n\nThe key question is whether to weight surplus distribution by the gross amount each trade demanded from the pool or by what the user actually received after fees. Using gross amounts makes sense because it reflects each trade's economic contribution to the batch—the surplus exists because the solver found a more efficient route, and each trade's share should reflect how much liquidity it demanded from the overall pool.\n\nBut there's a fairness argument on the other side: if a user is already paying fees to referrers or the solver, giving them surplus proportional to their gross amount means they're getting credited for fees they didn't actually keep. From the user's perspective, their real \"skin in the game\" is what they walk away with, not what they nominally traded, so surplus should be weighted by their actual payout instead. **Arguments for netFromForSwap (current, for from-side)**:\n- netFromForSwap = fromGross - all fromToken fees\n- This is the amount that actually goes into the swap. It represents how much of the user's sell token actually contributed to the DEX swap that generated the surplus.\n\nWait, actually I need to think about this more carefully. What is the surplus?\n\nThe surplus is the remaining balance in the contract after all mandatory payouts. It comes from:\n1. The solver finding a better execution price than the clearing prices\n2. Rounding in favor of the contract\n\nThe clearing prices determine how much each trade \"should\" receive (toGross). If the actual swap yields more than the sum of all toGross + toFees, there's a surplus.\n\nSo the question is: who \"caused\" this surplus? Each trade contributes by providing or demanding liquidity, and the surplus emerges from the solver's optimization across the entire batch.\n\nI'm weighing three approaches: using toGross (what the trade demands from the pool, independent of fees), using userPayout (what the user actually receives after fees, which feels fairer but might discourage fee payment), or sticking with netFromForSwap for the from-side (only the net amount actually enters the swap). The challenge is finding a consistent principle that works for both sides. consistency, the to-side equivalent would be the user's payout (the net amount the user gets from the swap).\n\nActually, let me think about what the surplus really means in context:\n\nFor the to-side: The contract had to provide toGross tokenB to cover the trade's gross needs (user payout + toToken fees). The surplus is leftover tokenB after providing all toGross amounts. The trade's \"claim\" on this surplus could be viewed as proportional to:\n- toGross: how much tokenB the trade \"consumed\" from the pool (including fees that go to referrers/solver)\n- userPayout: how much the user was supposed to get\n\nI think the key question is: **who should benefit from the surplus?**\n\nIf the answer is \"the user\", then using userPayout as weight makes more sense, because it gives surplus proportional to the user's actual stake.\n\nIf the answer is \"the trade as a whole economic unit\", then toGross makes more sense.\n\nThere's also a subtle issue with from-side surplus. Currently `netFromForSwap` is used. Consider:\n- Order sells 100 USDC with 3% fromToken commission → netFromForSwap = 97 USDC\n- Order sells 100 USDC with 0% commission → netFromForSwap = 100 USDC\n\nIf there's leftover USDC in the contract, the second order gets more surplus. This makes sense: the first order's 3 USDC went to referrers, so only 97 USDC was \"at risk\" in the swap. For the to-side, the same logic applies—if an order receives toGross of 100 tokenB with 3 going to a referrer and 97 to the user, then only the 97 that was actually at risk in the user's interest should determine their claim on any leftover surplus. user's \"stake\" is 97, not 100\n\nSo using userPayout (toGross - totalToFee) for to-side weight would be **more consistent** with using netFromForSwap for from-side weight. Both represent the \"user's actual economic participation\" after fees are removed.\n\nHowever, there's a counter-argument: the toToken fees go to referrers/solver who are also \"participants\" in the trade. The surplus should perhaps be proportional to the total demand the trade places on the surplus pool.\n\nHmm, actually let me think about this differently. The surplus pool is what's LEFT in the contract after all payouts. The \"payouts\" include:\n1. User payouts (toGross - totalToFee)\n2. ToToken commission payouts (go to referrers)\n3. ToToken solver fee payouts\n\nAll of these come from the same pool. The surplus is what's left after all three types of payouts.\n\nNow, should the surplus be distributed to users only or all payout recipients? In the current design, surplus goes to users and trimReceiver (solver), while referrers and solver have already been paid their agreed fees. The surplus is the extra value generated by batch optimization, and I think weighting it by userPayout makes more sense because it maintains consistency with the from-side approach and ensures users who pay higher fees don't lose additional surplus share. The fee-paying order's surplus goes to the user rather than referrers, so they get a bonus on top of their reduced payout, which seems reasonable. For the from-side, netFromForSwap makes sense because it represents the actual amount contributed to the swap after deducting any fromToken fees, whereas for the to-side, I should probably measure demand by userPayout rather than the total outTransfers, since that reflects what actually goes to the user versus what gets paid out as fees.\n\nActually, reconsidering this: the contract needs to provide toGross total (user payout plus all toToken fees), so that's the trade's true demand on the contract's balance. But since the surplus is calculated after all payouts and goes to users, the key question is whether the surplus is a bonus for the user specifically or for the trade overall—and given that it actually flows to users, weighting by userPayout seems more principled.\n\nLooking at the practical impact, typical fee structures (1-3% commission plus sub-1% solver fees) mean the difference between toGross and userPayout is only 3-4%, so this choice rarely matters except in high-fee edge cases. I'd recommend using userPayout for consistency with the from-side approach of netting fees, though both are defensible. Neither approach creates gaming opportunities since both values are determined by clearing prices and execution amounts.\n\nThinking about the surplus fee cap more carefully—it's capped at 0.98% of the weight, so using toGross (the larger value) would allow slightly higher surplus extraction compared to userPayout, but this advantage is negligible with normal fee rates. On the from-side, the weight represents netFromForSwap (what actually entered the swap), and any leftover fromToken that wasn't used should be returned to users as surplus.\n\nFor the to-side surplus, the key question is what each trade's \"demand\" represents. If I weight by toGross, I'm measuring how much of the solver's total output each trade consumed—including both user payouts and fees. But if I think of surplus as only the extra toToken beyond what users needed, then the demand calculation shifts to just the user payout portion.\n\nSince the surplus actually goes to users (not fee recipients), weighting by userPayout feels more aligned with the intent—each user's share of the surplus should reflect their actual payout relative to the total. So if one order's user receives 97 tokens and another receives 200 tokens out of 297 total, a 10-token surplus would split proportionally to those amounts.\n\nNow I'm weighing the implementation complexity of each approach against the fairness argument.\n\nLooking at what's already available in the code, the user payout amount is already computed and stored in `outTransfers[idx].amount`, so switching from using `toGross` as the weight to using the actual user payout wouldn't require any additional data storage or computation — it's just a matter of which field to reference for the surplus distribution calculation.",
+            "timestamp": "2026-02-26T05:11:26.755Z"
+          },
+          {
+            "type": "assistant",
+            "text": "这是一个很好的设计问题。让我从多个维度分析。\n\n先确认一下当前代码中各个值的含义：",
+            "timestamp": "2026-02-26T05:11:27.248Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/oker/Web3-DEX-EVM-IntentSwap/src/Settlement.sol",
+              "limit": 135,
+              "offset": 560
+            },
+            "timestamp": "2026-02-26T05:11:28.710Z"
+          },
+          {
+            "type": "assistant",
+            "text": "好，代码已经完整确认。下面从原理层面分析三种权重方案。\n\n---\n\n## 先厘清三个值的含义\n\n以一笔 to-side trade 为例（用户 A 买 tokenB）：\n\n```\nfromGross = 100 USDC（用户卖出）\n  ↓ 扣除 fromToken fees (如果有)\nnetFromForSwap = 100 USDC\n  ↓ × fromPrice / toPrice\ntoGross = 100 tokenB        ← 当前 to-side 权重\n  ↓ 扣除 toToken commission (2%) + solver fee (1%)\nuserPayout = 97 tokenB      ← 候选方案\n```\n\n---\n\n## 方案对比\n\n### 场景设定\n\n两笔订单都买 tokenB，swap 后合约多出 10 tokenB surplus：\n\n| | Order A | Order B |\n|--|---------|---------|\n| toGross | 100 | 200 |\n| toToken 费率 | commission 2% + solver 1% | 0% |\n| userPayout | 97 | 200 |\n\n#### 方案一：toGross（当前）\n\n| | weight | surplus 占比 | 分得 |\n|--|--------|------------|------|\n| A | 100 | 33.3% | 3.33 |\n| B | 200 | 66.7% | 6.67 |\n\n#### 方案二：userPayout\n\n| | weight | surplus 占比 | 分得 |\n|--|--------|------------|------|\n| A | 97 | 32.7% | 3.27 |\n| B | 200 | 67.3% | 6.73 |\n\n差异不大，但在极端费率（如 3% commission + 高 solver fee）下差异会放大。\n\n---\n\n## 分析\n\n### 当前方案 `toGross` 的问题\n\n**from-side 和 to-side 的权重口径不对称**：\n\n- from-side 用 `netFromForSwap`（扣完 fromToken 费用后的净额）—— 代表\"**用户实际贡献给 swap 的量**\"\n- to-side 用 `toGross`（含 toToken 费用的总额）—— 代表\"**trade 从 swap 池子里索取的量**\"\n\n这两个口径的经济含义不同。from-side 是\"净贡献\"，to-side 是\"总需求\"。\n\n具体表现：Order A 的 3 个 tokenB 去了 referrer 和 solver，不是去了用户。但这 3 个 tokenB 在 surplus 分配中给了 Order A 额外权重。**等于用户为 referrer/solver 的收费\"争取\"到了更多 surplus，但这些 surplus 归用户**。\n\n### 用 `userPayout` 的优势\n\n**1. 两侧口径一致**\n\n| 侧 | 权重含义 |\n|-----|---------|\n| from-side | `netFromForSwap` = fromGross - fromFees → 用户**实际投入** swap 的量 |\n| to-side | `userPayout` = toGross - toFees → 用户**实际从** swap **获得**的量 |\n\n两侧都是\"扣除费用后的用户净额\"，语义对称。\n\n**2. 更公平**\n\nsurplus 最终 100% 发给用户（trimReceiver 部分另算）。用 userPayout 作权重意味着：surplus 按\"你实际拿到多少\"来分配，而不是按\"你的 trade 在 pool 中占多大\"来分。\n\n高费率订单的用户已经在 payout 中损失了，不应该在 surplus 分配中再获得基于 toGross 的\"虚高\"权重。\n\n**3. 防止边缘情况下的不合理分配**\n\n极端场景：solver fee = 50%（代码允许），commission = 3%\n\n```\ntoGross = 100 tokenB\nuserPayout = 47 tokenB\n```\n\n用 toGross，用户以 100 的权重参与 surplus 分配，但实际只拿了 47。surplus 分配中 \"53 的虚权重\" 来自第三方（referrer+solver）收取的部分。\n\n### 用 `toGross` 的优势\n\n**1. 反映 trade 对 pool 的经济影响**\n\nsurplus 产生的原因是 solver 找到了比 clearing price 更优的执行路径。每笔 trade 对 surplus 的\"贡献\"可以理解为：trade 从 pool 索取了多少 → 这就是 toGross。费用结构不影响 trade 对 pool 的需求量。\n\n**2. 费用中性**\n\n同样 toGross = 100 的两笔订单，不管费率怎么配，surplus 权重一样。这避免了\"费率越低 → surplus 越多\"的激励扭曲（虽然这个激励很微弱）。\n\n**3. 实现更简单**\n\ntoGross 已经存在于 `TradeInfo` 中，不需要额外传递或计算。userPayout 需要从 `outTransfers[payoutIndex].amount` 取，多一次间接寻址（虽然开销很小）。\n\n---\n\n## 我的建议\n\n**推荐用 `userPayout`**，理由：\n\n1. **一致性原则最重要**。from-side 已经用了\"净额\"（`netFromForSwap`），to-side 也用\"净额\"（`userPayout`）才是对称的。当前设计 from-side 扣费、to-side 不扣费，逻辑上不自洽。\n\n2. surplus 的受益人是**用户**，权重应该反映用户的实际经济参与度，而非 trade 的总需求量。\n\n3. 实现改动很小 —— 只需把 `tradeInfos[i].toGross` 替换成 `outTransfers[tradeInfos[i].payoutIndex].amount`：\n\n```solidity\n// 当前\nuint256 toWeight = tradeInfos[i].toGross;\n\n// 改为\nuint256 toWeight = outTransfers[tradeInfos[i].payoutIndex].amount;\n```\n\n4. 关于\"费用中性\"的反驳：现在 from-side 已经不是费用中性了（用 netFromForSwap），所以 to-side 保持费用中性反而是不一致的。\n\n如果你同意，我可以直接改代码。",
+            "timestamp": "2026-02-26T05:12:07.794Z"
+          },
+          {
+            "type": "user",
+            "text": "但是0.98%cap 这个是需要用toGros",
+            "timestamp": "2026-02-26T05:13:38.855Z"
+          },
+          {
+            "type": "assistant",
+            "text": "The user is pointing out that the per-order surplus fee cap (0.98%) should still be based on toGross, not userPayout. Let me think about why.\n\nLooking at the code:\n\n```solidity\nfunction _computeNetShareWithOrderCap(uint256 grossShare, uint256 orderCapBaseAmount, uint256 feePercent)\n    private\n    pure\n    returns (uint256 netShare, uint256 fee)\n{\n    fee = (grossShare * feePercent) / FeeLib.COMMISSION_DENOM;\n    uint256 cap = (orderCapBaseAmount * QUOTE_IMPROVEMENT_FEE_CAP_PERCENT) / FeeLib.COMMISSION_DENOM;\n    if (fee \u003e cap) fee = cap;\n    netShare = grossShare - fee;\n}\n```\n\nCurrently for to-side, the weight uses toGross for pro-rata allocation while the cap base also uses toGross. The 0.98% cap is designed to prevent the solver from extracting excessive surplus from any single order, so even if I shift the weight calculation to userPayout, the cap should remain anchored to toGross to maintain that protection.\n\nThe cap fundamentally limits the protocol's take relative to the order's total economic volume. If I used userPayout as the cap base instead, a high-fee order would have a lower cap, which would tie the solver's extraction limit to the fee structure itself—that's backwards. The cap should be independent of how fees are distributed, always measuring against the order's actual volume. For the from-side, the same logic applies: the cap base is netFromForSwap because that's the actual amount that entered the swap, and the surplus fee should be capped relative to that real volume. m, actually for from-side, the cap base is netFromForSwap (not fromGross). So there's already a \"net\" basis for the cap on from-side.\n\nLet me think again... The cap is about limiting the solver's surplus extraction. For from-side, netFromForSwap represents the actual swap contribution. For to-side, toGross represents the actual swap output demand.\n\nActually, I think the user's point is valid. The cap should be based on toGross because:\n1. The cap is about limiting surplus extraction relative to trade volume\n2. toGross represents the order's demand on the swap pool - the \"economic size\" of the trade from the to-side perspective\n3. Using userPayout for the cap would mean high-fee orders have a tighter cap, which doesn't make economic sense\n\nSo the change would be splitting the two parameters: use userPayout for the weight distribution to be fairer, while keeping toGross as the cap base for proper calculation. Looking at the code, I can see where the weight gets applied for pro-rata distribution and where the cap base is used in the net share computation. Still writing the refactored logic...",
+            "timestamp": "2026-02-26T05:14:05.959Z"
+          },
+          {
+            "type": "assistant",
+            "text": "对，你说得对。cap 和 weight 是两个不同的关注点：\n\n- **Weight（分配权重）**：决定 surplus pool 怎么分给用户 → 用 `userPayout` 更公平\n- **Cap（per-order 抽成上限）**：限制 solver 从单笔订单能抽多少 surplus fee → 应该基于 `toGross`（订单经济体量）\n\n如果 cap 也用 userPayout，会导致高费率订单的 cap 更低，solver 能抽的上限反而更小，这不合理——cap 应该反映订单的整体规模，跟费率结构无关。\n\n改动就是把这两个关注点拆开：\n\n```solidity\n// 当前：toGross 同时用于 weight 和 cap\nuint256 toWeight = tradeInfos[i].toGross;\n...\n_computeNetShareWithOrderCap(grossShare, toWeight, surplusInfo.feePercent);\n\n// 改为：weight 用 userPayout，cap 用 toGross\nuint256 toWeight = outTransfers[tradeInfos[i].payoutIndex].amount; // userPayout\nuint256 capBase = tradeInfos[i].toGross;                          // 订单体量\n...\n// pro-rata 用 toWeight\ngrossShare = (pool * toWeight) / acc.totalWeight;\n// cap 用 capBase\n_computeNetShareWithOrderCap(grossShare, capBase, surplusInfo.feePercent);\n```\n\nfrom-side 同理保持不变——`netFromForSwap` 已经是净额，同时作为 weight 和 cap base 都合理（它就是实际投入 swap 的量）。\n\n要改吗？",
+            "timestamp": "2026-02-26T05:14:13.052Z"
+          },
+          {
+            "type": "user",
+            "text": "大佬 这里想确认下：\norder surplus cap 是按照0.98%的toGross（total volume）来计算\n分配surplus的时候按照用户实际收到的数量（扣减费用后）的比例？这个表述准确吗？",
+            "timestamp": "2026-02-26T05:34:44.621Z"
+          },
+          {
+            "type": "assistant",
+            "text": "\n\n准确。总结一下就是：\n\n1. **Surplus fee cap**（solver 从单笔订单能抽的上限）= `toGross × 0.98%`\n   - 基于订单的**总成交体量**，跟费率无关\n\n2. **Surplus 分配权重**（多笔订单之间怎么分 surplus pool）= 按各用户 `userPayout`（`toGross - toFees`）的比例\n   - 基于用户**实际收到的数量**，扣减了 commission + solver fee\n\n两者分离的逻辑是：\n- Cap 回答的是\"solver 能从这笔订单拿走多少\" → 应该看订单规模\n- Weight 回答的是\"用户之间怎么分\" → 应该看用户实际的经济参与度",
+            "timestamp": "2026-02-26T05:34:57.062Z"
+          },
+          {
+            "type": "user",
+            "text": "帮我修改solver对单笔订单的 Surplus fee cap 是按照0.98% * toGross 来计算（基于订单的总成交体量，跟费率无关 ）\n多笔订单之间分surplus是按各用户userPayout（扣减费用后）的比例",
+            "timestamp": "2026-02-26T05:38:51.838Z"
+          },
+          {
+            "type": "assistant",
+            "text": "The user wants me to modify the code to:\n1. Keep the surplus fee cap based on `toGross × 0.98%` (already the case for to-side)\n2. Change the surplus distribution weight from `toGross` to `userPayout` (user's actual payout after fees)\n\nLet me look at the relevant code section again and make the changes.\n\nLooking at the `_executeSingleTokenSurplusDistribution` function in Settlement.sol:\n\nFor to-side (lines 658-681):\n```solidity\nif (address(tradeInfos[i].toTokenAddress) == address(token)) {\n\n\n```\n\nUpdating the weight calculation...\n\nI need to distinguish between the weight used for distribution and the cap base. In the first pass, I should pull the weight from the actual payout amounts in `outTransfers`, but in the second pass, I'll use that same payout amount for the weight calculation while keeping `toGross` as the cap base for the order-level cap. Let me trace through both passes to make sure this is consistent. Still writing distribution logic... Writing the distribution logic... I'm identifying the specific code locations that need to be updated—replacing `tradeInfos[i].toGross` with `outTransfers[tradeInfos[i].payoutIndex].amount` in both the weight collection pass and the distribution pass for the to-side token handling. I'm checking if the weight is positive, then incrementing the counter and calculating the gross share—either the remainder if this is the last participant, or a proportional slice based on weight. After accumulating the distributed amount, I compute the net share and fee using the order's gross volume as the cap base rather than the weight, and I should clarify in the earlier comment that from-side uses net swap amount while to-side uses the order volume.",
+            "timestamp": "2026-02-26T05:39:20.512Z"
+          },
+          {
+            "type": "assistant",
+            "text": "需要改 3 处：第一遍权重收集、第二遍权重分配、以及 cap base 拆分。",
+            "timestamp": "2026-02-26T05:39:20.914Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Edit",
+            "input": {
+              "file_path": "/Users/oker/Web3-DEX-EVM-IntentSwap/src/Settlement.sol",
+              "new_string": "        // First pass: collect participant weights.\n        // from-side weight uses netFromForSwap; to-side weight uses userPayout (toGross - toFees).",
+              "old_string": "        // First pass: collect participant weights.\n        // from-side weight uses netFromForSwap; to-side weight uses toGross.",
+              "replace_all": false
+            },
+            "timestamp": "2026-02-26T05:39:22.865Z"
+          }
+        ],
+        "total_additions": 34,
+        "total_deletions": 24,
+        "accepted_lines": 34,
+        "overriden_lines": 0
+      }
+    }
+  },
+  "agent_line_stats": {
+    "src/Settlement.sol": {
+      "Human": {
+        "file_path": "src/Settlement.sol",
+        "agent_type": "Human",
+        "additions": 0,
+        "deletions": 2,
+        "ai_accepted": 0
+      },
+      "claude::claude-opus-4-6": {
+        "file_path": "src/Settlement.sol",
+        "agent_type": "claude::claude-opus-4-6",
+        "additions": 4,
+        "deletions": 4,
+        "ai_accepted": 0
+      }
+    },
+    "test/SettlementAdvancedTest.t.sol": {
+      "claude::claude-opus-4-6": {
+        "file_path": "test/SettlementAdvancedTest.t.sol",
+        "agent_type": "claude::claude-opus-4-6",
+        "additions": 16,
+        "deletions": 7,
+        "ai_accepted": 0
+      }
+    }
+  }
+}
