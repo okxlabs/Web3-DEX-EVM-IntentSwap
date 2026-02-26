@@ -79,6 +79,7 @@ library FeeLib {
         result.isToB = seenToB;
 
         // Validate and compute solver fee
+        // Solver fee is market-driven. Greedy solvers lose to competitive ones.
         result.solverIsFrom = solverFeeInfo.feePercent > 0 && (solverFeeInfo.flag & FROM_TOKEN_COMMISSION) != 0
             && (solverFeeInfo.flag & TO_TOKEN_COMMISSION) == 0;
         result.solverIsTo = solverFeeInfo.feePercent > 0 && (solverFeeInfo.flag & TO_TOKEN_COMMISSION) != 0
