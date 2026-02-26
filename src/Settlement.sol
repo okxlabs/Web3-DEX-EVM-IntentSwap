@@ -198,10 +198,10 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     }
 
     function invalidateOrder(bytes calldata orderUid) external {
-        (, address owner,) = orderUid.extractOrderUidParams();
-        require(owner == msg.sender, "caller does not own order");
+        (, address orderOwner,) = orderUid.extractOrderUidParams();
+        require(orderOwner == msg.sender, "caller does not own order");
         filledAmount[orderUid] = type(uint256).max;
-        emit OrderInvalidated(owner, orderUid);
+        emit OrderInvalidated(orderOwner, orderUid);
     }
 
     /// @dev Clears filledAmount storage for expired orders to reclaim gas refunds.
@@ -459,12 +459,13 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
     function _addToCTransfer(
         SettlementTypes.TransferBuilder memory b,
-        address owner,
+        address tradeOwner,
         IERC20 token,
         address recipient,
         uint256 amount
     ) private pure {
-        b.tocFromTransfers[b.tocFromCount++] = SettlementTypes.ToCFromTokenFeeTransfer(owner, token, recipient, amount);
+        b.tocFromTransfers[b.tocFromCount++] =
+            SettlementTypes.ToCFromTokenFeeTransfer(tradeOwner, token, recipient, amount);
     }
 
     function _addToBFromTransfer(
