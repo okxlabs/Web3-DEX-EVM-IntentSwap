@@ -13,6 +13,7 @@ import "./mixins/Signing.sol";
 import "./mixins/ReentrancyGuard.sol";
 import "./mixins/StorageAccessible.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 interface ITokenApproveProxy {
     function claimTokens(address token, address who, address dest, uint256 amount) external;
@@ -264,7 +265,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         FeeLib.FromFeeResult memory feeResult =
             FeeLib.validateAndComputeFromFees(order.data.commissionInfos, trade.solverFeeInfo, fromGross);
         uint256 netFromForSwap = fromGross - feeResult.totalFee;
-        uint256 toGross = netFromForSwap.mul(fromPrice).ceilDiv(toPrice);
+        uint256 toGross = Math.mulDiv(netFromForSwap, fromPrice, toPrice, Math.Rounding.Up);
         uint256 totalToFee =
             FeeLib.computeToTokenFees(order.data.commissionInfos, trade.solverFeeInfo, toGross, feeResult.solverIsTo);
 
@@ -641,7 +642,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                     uint256 grossShare =
                         (acc.seen == acc.participantCount)
                             ? (pool - acc.distributedGross)
-                            : (pool * fromWeight) / acc.totalWeight;
+                            : Math.mulDiv(pool, fromWeight, acc.totalWeight);
                     acc.distributedGross += grossShare;
                     if (grossShare > 0) {
                         // from-side per-order cap base is net fromToken sent to swap.
@@ -663,7 +664,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                     uint256 grossShare =
                         (acc.seen == acc.participantCount)
                             ? (pool - acc.distributedGross)
-                            : (pool * toWeight) / acc.totalWeight;
+                            : Math.mulDiv(pool, toWeight, acc.totalWeight);
                     acc.distributedGross += grossShare;
                     if (grossShare > 0) {
                         // to-side per-order cap base is toGross.
