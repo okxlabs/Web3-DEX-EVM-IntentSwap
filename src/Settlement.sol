@@ -134,6 +134,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     /// @notice Add an address to the set of allowed solvers.
     /// @dev Idempotent.
     function addSolver(address solver) external onlyOwner {
+        require(solver != address(0), "zero address");
         solvers[solver] = true;
         emit SolverAdded(solver);
     }
