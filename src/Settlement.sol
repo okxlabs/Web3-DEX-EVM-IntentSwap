@@ -607,7 +607,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         if (pool == 0) return;
 
         // First pass: collect participant weights.
-        // from-side weight uses netFromForSwap; to-side weight uses toGross.
+        // from-side weight uses netFromForSwap; to-side weight uses userPayout.
         SurplusAccumulator memory acc;
         for (uint256 i = 0; i < n; i++) {
             if (address(tradeInfos[i].fromTokenAddress) == address(token)) {
@@ -619,7 +619,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
             }
 
             if (address(tradeInfos[i].toTokenAddress) == address(token)) {
-                uint256 toWeight = tradeInfos[i].toGross;
+                uint256 toWeight = outTransfers[tradeInfos[i].payoutIndex].amount;
                 if (toWeight > 0) {
                     acc.totalWeight += toWeight;
                     acc.participantCount++;
@@ -656,7 +656,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
             }
 
             if (address(tradeInfos[i].toTokenAddress) == address(token)) {
-                uint256 toWeight = tradeInfos[i].toGross;
+                uint256 toWeight = outTransfers[tradeInfos[i].payoutIndex].amount;
                 if (toWeight > 0) {
                     acc.seen++;
                     uint256 grossShare =
@@ -667,7 +667,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                     if (grossShare > 0) {
                         // to-side per-order cap base is toGross.
                         (uint256 netShare, uint256 fee) =
-                            _computeNetShareWithOrderCap(grossShare, toWeight, surplusInfo.feePercent);
+                            _computeNetShareWithOrderCap(grossShare, tradeInfos[i].toGross, surplusInfo.feePercent);
                         acc.trimTotal += fee;
                         uint256 idx = tradeInfos[i].payoutIndex;
                         address recipient = outTransfers[idx].account;

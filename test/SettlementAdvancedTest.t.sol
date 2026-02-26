@@ -1115,15 +1115,24 @@ contract SettlementAdvancedTest is Test {
         uint256 trader1Received = freshTokenB.balanceOf(trader1) - trader1Before;
         uint256 trader2Received = freshTokenB.balanceOf(trader2) - trader2Before;
 
-        // toGross-weighted allocation + per-order cap:
-        // gross1 = pool * 100 / 10100
-        // gross2 = pool - gross1
-        // fee_i = min(gross_i * feePercent, toGross_i * 0.98%)
+        // userPayout-weighted allocation + per-order cap (based on toGross):
+        // weight1 = userPayout1 = 100 ether (no fees)
+        // weight2 = userPayout2 = 10,000 - 99% solver fee = 100 ether
+        // totalWeight = 200 ether → equal split
+        // gross1 = pool * 100 / 200 = 50
+        // gross2 = pool - gross1 = 50
+        // cap based on toGross (order volume):
+        // cap1 = toGross1 * 0.98% = 100 * 0.98% = 0.98
+        // cap2 = toGross2 * 0.98% = 10,000 * 0.98% = 98
+        // fee1 = min(50 * 50%, 0.98) = 0.98 (capped)
+        // fee2 = min(50 * 50%, 98) = 25 (uncapped)
         uint256 pool = 100 ether;
-        uint256 gross1 = (pool * 100 ether) / (10_100 ether);
+        uint256 userPayout1 = 100 ether;
+        uint256 userPayout2 = 100 ether; // 10,000 - 99% solver fee
+        uint256 gross1 = (pool * userPayout1) / (userPayout1 + userPayout2);
         uint256 gross2 = pool - gross1;
-        uint256 cap1 = (100 ether * 9_800_000) / 1e9; // 0.98
-        uint256 cap2 = (10_000 ether * 9_800_000) / 1e9; // 98
+        uint256 cap1 = (100 ether * 9_800_000) / 1e9; // 0.98 (based on toGross)
+        uint256 cap2 = (10_000 ether * 9_800_000) / 1e9; // 98 (based on toGross)
         uint256 fee1 = (gross1 * 500_000_000) / 1e9;
         if (fee1 > cap1) fee1 = cap1;
         uint256 fee2 = (gross2 * 500_000_000) / 1e9;
