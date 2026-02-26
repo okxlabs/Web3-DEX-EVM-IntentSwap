@@ -641,8 +641,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                         (acc.seen == acc.participantCount)
                             ? (pool - acc.distributedGross)
                             : (pool * fromWeight) / acc.totalWeight;
+                    acc.distributedGross += grossShare;
                     if (grossShare > 0) {
-                        acc.distributedGross += grossShare;
                         // from-side per-order cap base is net fromToken sent to swap.
                         (uint256 netShare, uint256 fee) =
                             _computeNetShareWithOrderCap(grossShare, fromWeight, surplusInfo.feePercent);
@@ -663,8 +663,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                         (acc.seen == acc.participantCount)
                             ? (pool - acc.distributedGross)
                             : (pool * toWeight) / acc.totalWeight;
+                    acc.distributedGross += grossShare;
                     if (grossShare > 0) {
-                        acc.distributedGross += grossShare;
                         // to-side per-order cap base is toGross.
                         (uint256 netShare, uint256 fee) =
                             _computeNetShareWithOrderCap(grossShare, toWeight, surplusInfo.feePercent);
