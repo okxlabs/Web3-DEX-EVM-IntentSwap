@@ -31,7 +31,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
     // ============ Constants ============
 
-    /// @dev Quote improvement fee cap: 0.98% of order volume (1e9 precision).
+    /// @dev Per-side quote improvement fee cap: 0.98% (9_800_000 / 1e9).
+    ///      If one order participates in both from-side and to-side surplus, the combined theoretical cap is ~1.96%.
     uint256 private constant QUOTE_IMPROVEMENT_FEE_CAP_PERCENT = 9_800_000;
 
     // ============ Access Control ============
