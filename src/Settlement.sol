@@ -101,7 +101,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         uint256 flag
     );
 
-    event SurplusFeeUserPaid(bytes orderUID, address indexed token, address indexed userAddress, uint256 feeAmount);
+    event SurplusFeeUserFromTokenPaid(bytes orderUID, address indexed token, address indexed userAddress, uint256 feeAmount);
+    event SurplusFeeUserToTokenPaid(bytes orderUID, address indexed token, address indexed userAddress, uint256 feeAmount);
 
     // ============ Constructor ============
 
@@ -640,7 +641,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                         acc.trimTotal += fee;
                         if (netShare > 0) {
                             TransferLib.safeTransfer(token, tradeInfos[i].owner, netShare);
-                            emit SurplusFeeUserPaid(tradeInfos[i].orderUid, address(token), tradeInfos[i].owner, netShare);
+                            emit SurplusFeeUserFromTokenPaid(tradeInfos[i].orderUid, address(token), tradeInfos[i].owner, netShare);
                         }
                     }
                 }
@@ -665,12 +666,13 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                         bonuses[idx] += netShare;
                         if (netShare > 0) {
                             TransferLib.safeTransfer(token, recipient, netShare);
-                            emit SurplusFeeUserPaid(tradeInfos[i].orderUid, address(token), recipient, netShare);
+                            emit SurplusFeeUserToTokenPaid(tradeInfos[i].orderUid, address(token), recipient, netShare);
                         }
                     }
                 }
             }
         }
+
         if (surplusInfo.feePercent > 0) {
             emit SurplusFeePaid(
                 address(token), surplusInfo.trimReceiver, surplusInfo.feePercent, acc.trimTotal, surplusInfo.flag
