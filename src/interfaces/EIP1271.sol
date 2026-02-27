@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-pragma solidity 0.8.17;
+pragma solidity 0.8.24;
 
 library EIP1271 {
     /// @dev Value returned by a call to `isValidSignature` if the signature

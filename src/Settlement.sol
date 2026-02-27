@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-pragma solidity 0.8.17;
+pragma solidity 0.8.24;
 
 import "./interfaces/IERC20.sol";
 import "./libraries/InteractionLib.sol";
@@ -33,7 +33,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
     /// @dev Quote improvement fee cap: 0.98% of order volume (1e9 precision).
     uint256 private constant QUOTE_IMPROVEMENT_FEE_CAP_PERCENT = 9_800_000;
-    uint256 private constant TOKEN_SET_HASH_MULTIPLIER = 0x9e3779b97f4a7c15;
 
     // ============ Access Control ============
 
@@ -211,29 +210,23 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     // COMPUTATION LAYER - Pure calculations, no external calls (except filledAmount)
     // ============================================================================
 
-    /// @dev Returns the next power of two >= x. x must be > 0.
-    function _nextPowerOfTwo(uint256 x) private pure returns (uint256 p) {
-        p = 1;
-        while (p < x) {
-            p <<= 1;
-        }
-    }
-
-    /// @dev Inserts token key into an in-memory open-addressing set.
+    /// @dev Inserts a token into a transient-storage set.
+    /// Uses keccak256(salt, token) as the tstore slot — O(1) with no memory allocation.
+    /// Transient storage auto-clears at end of transaction; no manual cleanup needed.
     /// @return inserted True if token was not present and has been inserted.
-    function _insertUniqueToken(uint256[] memory tokenSet, uint256 mask, IERC20 token) private pure returns (bool inserted) {
-        uint256 key = uint256(uint160(address(token))) + 1;
-        uint256 slot = (key * TOKEN_SET_HASH_MULTIPLIER) & mask;
-        while (true) {
-            uint256 existing = tokenSet[slot];
-            if (existing == 0) {
-                tokenSet[slot] = key;
-                return true;
+    function _insertUniqueToken(IERC20 token) private returns (bool inserted) {
+        assembly ("memory-safe") {
+            mstore(0x00, 0x546f6b656e536574) // "TokenSet" salt – avoid slot collisions
+            mstore(0x20, token)
+            let slot := keccak256(0x00, 0x40)
+            switch tload(slot)
+            case 0 {
+                tstore(slot, 1)
+                inserted := 1
             }
-            if (existing == key) {
-                return false;
+            default {
+                inserted := 0
             }
-            slot = (slot + 1) & mask;
         }
     }
 
@@ -530,25 +523,21 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         if (outTransfers.length == 0 || n == 0) return bonuses;
 
         // Collect unique settlement tokens participating in this batch.
-        // Use an in-memory open-addressing set for near O(1) membership checks.
         IERC20[] memory poolTokens = new IERC20[](n * 2);
-        uint256 setCapacity = _nextPowerOfTwo(n * 4);
-        uint256[] memory tokenSet = new uint256[](setCapacity);
-        uint256 setMask = setCapacity - 1;
         uint256 tokenCount = 0;
 
-        // First pass: add toTokens via hash-set dedup (handles both contiguous and non-contiguous duplicates).
+        // First pass: add toTokens via transient-storage set dedup.
         for (uint256 i = 0; i < n; i++) {
             IERC20 toToken = tradeInfos[i].toTokenAddress;
-            if (_insertUniqueToken(tokenSet, setMask, toToken)) {
+            if (_insertUniqueToken(toToken)) {
                 poolTokens[tokenCount++] = toToken;
             }
         }
 
-        // Second pass: add fromTokens not yet seen (near O(1) hash-set membership).
+        // Second pass: add fromTokens not yet seen.
         for (uint256 i = 0; i < n; i++) {
             IERC20 fromToken = tradeInfos[i].fromTokenAddress;
-            if (_insertUniqueToken(tokenSet, setMask, fromToken)) {
+            if (_insertUniqueToken(fromToken)) {
                 poolTokens[tokenCount++] = fromToken;
             }
         }

@@ -7,9 +7,10 @@ remappings = ["@openzeppelin/=lib/openzeppelin-contracts/"]
 # Allow scripts to write local deployment artifacts (for SDK E2E tests).
 fs_permissions = [{ access = "read-write", path = "./deployments" }]
 
-# Pin compiler to match `pragma solidity 0.8.17;` across the codebase.
-solc_version = "0.8.17"
+# Pin compiler to match `pragma solidity 0.8.24;` across the codebase.
+solc_version = "0.8.24"
 auto_detect_solc = false
+evm_version = "cancun"
 
 # Avoid "Stack too deep" in complex settlement logic.
 optimizer = true
