@@ -299,6 +299,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         returns (uint256 fromGross, uint256 fromPrice, uint256 toPrice)
     {
         require(data.validTo >= block.timestamp, "order expired");
+        require(address(data.fromTokenAddress) != address(data.toTokenAddress), "same token swap");
         require(data.fromTokenAmount > 0, "zero fromTokenAmount");
         fromPrice = clearingPrices[trade.fromTokenAddressIndex];
         toPrice = clearingPrices[trade.toTokenAddressIndex];
