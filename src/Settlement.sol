@@ -281,7 +281,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         uint256 userPayoutIndex = builder.outCount;
         _addOutTransfer(builder, order.receiver, order.data.toTokenAddress, toGross - totalToFee);
         require(toGross - totalToFee >= order.data.toTokenAmount, "toTokenAmount not respected");
-        require(fromGross <= order.data.fromTokenAmount, "exactOut max input exceeded");
 
         tradeInfos[tradeIndex] = SettlementTypes.TradeInfo({
             orderUid: order.uid,
