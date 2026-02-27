@@ -4,6 +4,7 @@ pragma solidity 0.8.17;
 import "../interfaces/IERC20.sol";
 import "../mixins/Signing.sol";
 import "./OrderLib.sol";
+import "./FeeLib.sol";
 
 /// @title Trade Library
 library TradeLib {
@@ -109,6 +110,7 @@ library TradeLib {
         pure
         returns (OrderLib.CommissionInfo[] memory copied)
     {
+        require(infos.length <= FeeLib.MAX_COMMISSION_ENTRIES, "too many commission infos");
         assembly {
             let length := infos.length
 
