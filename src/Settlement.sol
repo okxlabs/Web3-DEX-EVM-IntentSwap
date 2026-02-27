@@ -178,7 +178,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         uint256[] memory bonuses = _executeSurplusDistribution(result.outTransfers, result.tradeInfos, surplusFeeInfo);
 
         // Phase 8: Post-settlement interactions (self-calls only, e.g. storage cleanup)
-        _executePostInteractions(interactions[2]);
+        _executeInteractions(interactions[2]);
 
         // Phase 9: Emit trade events
         _emitTradeEvents(result.tradeInfos, result.outTransfers, bonuses);
@@ -669,17 +669,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
     /// @dev Executes pre-swap and mid-swap interaction calls.
     function _executeInteractions(InteractionLib.Data[] calldata interactions) private {
-        for (uint256 i = 0; i < interactions.length; ++i) {
-            InteractionLib.Data calldata ix = interactions[i];
-            require(ix.target != address(this), "forbidden self-call");
-            require(ix.target != tokenApproveProxy, "forbidden interaction");
-            InteractionLib.execute(ix);
-            emit Interaction(ix.target, ix.value, InteractionLib.selector(ix));
-        }
-    }
-
-    /// @dev Post-settlement interactions execute after surplus distribution (Phase 7).
-    function _executePostInteractions(InteractionLib.Data[] calldata interactions) private {
         for (uint256 i = 0; i < interactions.length; ++i) {
             InteractionLib.Data calldata ix = interactions[i];
             require(ix.target != tokenApproveProxy, "forbidden interaction");
