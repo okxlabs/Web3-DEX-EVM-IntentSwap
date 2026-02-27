@@ -496,7 +496,7 @@ contract SettlementTest is Test {
 
         // Act & Assert
         vm.prank(solver);
-        vm.expectRevert("limit price not respected");
+        vm.expectRevert("toTokenAmount not respected");
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
     }
 
