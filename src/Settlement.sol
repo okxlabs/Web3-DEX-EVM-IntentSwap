@@ -188,14 +188,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         emit Settlement(msg.sender, settleId);
     }
 
-    /// @dev Checks if token is in list (up to count).
-    function _isInList(IERC20[] memory tokens, uint256 count, IERC20 token) private pure returns (bool) {
-        for (uint256 i = 0; i < count; i++) {
-            if (address(tokens[i]) == address(token)) return true;
-        }
-        return false;
-    }
-
     function invalidateOrder(bytes calldata orderUid) external {
         (, address owner,) = orderUid.extractOrderUidParams();
         require(owner == msg.sender, "caller does not own order");
@@ -545,16 +537,12 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         uint256 setMask = setCapacity - 1;
         uint256 tokenCount = 0;
 
-        // First pass: add toTokens via contiguous dedup (tradeInfos is grouped by toToken index).
-        IERC20 lastToToken = tradeInfos[0].toTokenAddress;
-        _insertUniqueToken(tokenSet, setMask, lastToToken);
-        poolTokens[tokenCount++] = lastToToken;
-        for (uint256 i = 1; i < n; i++) {
+        // First pass: add toTokens via hash-set dedup (handles both contiguous and non-contiguous duplicates).
+        for (uint256 i = 0; i < n; i++) {
             IERC20 toToken = tradeInfos[i].toTokenAddress;
-            if (address(toToken) == address(lastToToken)) continue;
-            _insertUniqueToken(tokenSet, setMask, toToken);
-            poolTokens[tokenCount++] = toToken;
-            lastToToken = toToken;
+            if (_insertUniqueToken(tokenSet, setMask, toToken)) {
+                poolTokens[tokenCount++] = toToken;
+            }
         }
 
         // Second pass: add fromTokens not yet seen (near O(1) hash-set membership).
