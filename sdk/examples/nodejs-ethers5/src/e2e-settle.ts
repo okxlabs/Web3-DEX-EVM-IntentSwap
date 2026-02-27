@@ -164,14 +164,14 @@ async function main() {
 
   const trades = [
     {
-      fromTokenIndex: 0,
-      toTokenIndex: 1,
+      fromTokenAddressIndex: 0,
+      toTokenAddressIndex: 1,
+      owner: signedOrder.owner,
       receiver: ethers.constants.AddressZero,
       fromTokenAmount: ethers.utils.parseEther('100'),
       toTokenAmount: ethers.utils.parseEther('100'),
       validTo: order.validTo,
       appData: order.appData,
-      owner: signedOrder.owner,
       flags: 0, // EXACT_IN + fill-or-kill + EIP712
       executedAmount: ethers.utils.parseEther('100'),
       commissionInfos: [],

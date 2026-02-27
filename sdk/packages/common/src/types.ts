@@ -144,9 +144,11 @@ export interface SolverFeeInfo {
  */
 export interface Trade {
   /** Index of fromToken in tokens array */
-  fromTokenIndex: number;
+  fromTokenAddressIndex: number;
   /** Index of toToken in tokens array */
-  toTokenIndex: number;
+  toTokenAddressIndex: number;
+  /** Declared owner of the order */
+  owner: string;
   /** Receiver of trade proceeds */
   receiver: string;
   /** Amount of fromToken */

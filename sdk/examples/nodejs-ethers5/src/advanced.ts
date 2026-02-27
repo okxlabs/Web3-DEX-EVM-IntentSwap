@@ -99,14 +99,14 @@ async function advancedExample() {
   console.log('\n5. Preparing trade data...');
 
   const tradeData = {
-    fromTokenIndex: 0,
-    toTokenIndex: 1,
+    fromTokenAddressIndex: 0,
+    toTokenAddressIndex: 1,
+    owner: order.owner,
     receiver: wallet.address,
     fromTokenAmount: order.fromTokenAmount.toString(),
     toTokenAmount: order.toTokenAmount.toString(),
     validTo: order.validTo,
     appData: order.appData,
-    owner: order.owner,
     flags: 0, // EXACT_IN + fill-or-kill + EIP712
     executedAmount: 0,
     commissionInfos: [],
@@ -119,8 +119,8 @@ async function advancedExample() {
   };
 
   console.log('   Trade prepared for solver submission');
-  console.log(`   - fromTokenIndex: ${tradeData.fromTokenIndex}`);
-  console.log(`   - toTokenIndex: ${tradeData.toTokenIndex}`);
+  console.log(`   - fromTokenAddressIndex: ${tradeData.fromTokenAddressIndex}`);
+  console.log(`   - toTokenAddressIndex: ${tradeData.toTokenAddressIndex}`);
   console.log(`   - flags: ${tradeData.flags} (EXACT_IN, fill-or-kill, EIP712)`);
 
   console.log('\n✅ Advanced example completed!');

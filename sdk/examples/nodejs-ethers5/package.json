@@ -9,10 +9,12 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "dev": "ts-node src/index.ts",
-    "e2e:anvil": "node dist/e2e-settle.js"
+    "e2e:anvil": "node dist/e2e-settle.js",
+    "e2e:staging": "node dist/e2e-staging.js"
   },
   "dependencies": {
     "@intentswap/sdk": "workspace:*",
+    "dotenv": "^16.4.0",
     "ethers": "^5.7.0"
   },
   "devDependencies": {
