@@ -337,11 +337,11 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         for (uint256 i = 0; i < infos.length; i++) {
             if ((infos[i].flag & FeeLib.FROM_TOKEN_COMMISSION) == 0 || infos[i].feePercent == 0) continue;
             uint256 fee = FeeLib.calculateFee(fromGross, infos[i].feePercent);
-            if (fee == 0) continue;
-
             emit CommissionFeePaid(
                 order.uid, address(token), infos[i].referrerWalletAddress, infos[i].feePercent, fee, infos[i].flag
             );
+            if (fee == 0) continue;
+
             if (feeResult.isToB) {
                 _addToBFromTransfer(
                     builder, order.uid, token, infos[i].referrerWalletAddress, infos[i].feePercent, fee, infos[i].flag
@@ -354,8 +354,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         // Solver fromToken fee
         if (feeResult.solverIsFrom) {
             uint256 fee = FeeLib.calculateFee(fromGross, solverFeeInfo.feePercent);
+            _emitSolverFee(order.uid, token, solverFeeInfo, fee);
             if (fee > 0) {
-                _emitSolverFee(order.uid, token, solverFeeInfo, fee);
                 if ((solverFeeInfo.flag & FeeLib.IS_TO_B) != 0) {
                     _addToBFromTransfer(
                         builder,
@@ -387,19 +387,19 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         for (uint256 i = 0; i < infos.length; i++) {
             if ((infos[i].flag & FeeLib.TO_TOKEN_COMMISSION) == 0 || infos[i].feePercent == 0) continue;
             uint256 fee = FeeLib.calculateFee(toGross, infos[i].feePercent);
-            if (fee == 0) continue;
-
             emit CommissionFeePaid(
                 order.uid, address(token), infos[i].referrerWalletAddress, infos[i].feePercent, fee, infos[i].flag
             );
+            if (fee == 0) continue;
+
             _addOutTransfer(builder, infos[i].referrerWalletAddress, token, fee);
         }
 
         // Solver toToken fee
         if (solverIsTo) {
             uint256 fee = FeeLib.calculateFee(toGross, solverFeeInfo.feePercent);
+            _emitSolverFee(order.uid, token, solverFeeInfo, fee);
             if (fee > 0) {
-                _emitSolverFee(order.uid, token, solverFeeInfo, fee);
                 _addOutTransfer(builder, solverFeeInfo.solverAddr, token, fee);
             }
         }
@@ -656,12 +656,14 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                 }
             }
         }
-
-        if (acc.trimTotal > 0) {
-            TransferLib.safeTransfer(token, surplusInfo.trimReceiver, acc.trimTotal);
+        if (surplusInfo.feePercent > 0) {
             emit SurplusFeePaid(
                 address(token), surplusInfo.trimReceiver, surplusInfo.feePercent, acc.trimTotal, surplusInfo.flag
             );
+        }
+
+        if (acc.trimTotal > 0) {
+            TransferLib.safeTransfer(token, surplusInfo.trimReceiver, acc.trimTotal);
         }
     }
 
