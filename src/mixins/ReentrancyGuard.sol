@@ -5,7 +5,7 @@
 // - Formatted code
 // <https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v3.4.0/contracts/utils/ReentrancyGuard.sol>
 
-pragma solidity 0.8.17;
+pragma solidity 0.8.24;
 
 /**
  * @dev Contract module that helps prevent reentrant calls to a function.

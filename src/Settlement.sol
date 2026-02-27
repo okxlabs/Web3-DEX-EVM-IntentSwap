@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-pragma solidity 0.8.17;
+pragma solidity 0.8.24;
 
 import "./interfaces/IERC20.sol";
 import "./libraries/InteractionLib.sol";
@@ -186,14 +186,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         emit Settlement(msg.sender, settleId);
     }
 
-    /// @dev Checks if token is in list (up to count).
-    function _isInList(IERC20[] memory tokens, uint256 count, IERC20 token) private pure returns (bool) {
-        for (uint256 i = 0; i < count; i++) {
-            if (address(tokens[i]) == address(token)) return true;
-        }
-        return false;
-    }
-
     function invalidateOrder(bytes calldata orderUid) external {
         (, address orderOwner,) = orderUid.extractOrderUidParams();
         require(orderOwner == msg.sender, "caller does not own order");
@@ -204,6 +196,26 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     // ============================================================================
     // COMPUTATION & VALIDATION LAYER
     // ============================================================================
+
+    /// @dev Inserts a token into a transient-storage set.
+    /// Uses keccak256(salt, token) as the tstore slot — O(1) with no memory allocation.
+    /// Transient storage auto-clears at end of transaction; no manual cleanup needed.
+    /// @return inserted True if token was not present and has been inserted.
+    function _insertUniqueToken(IERC20 token) private returns (bool inserted) {
+        assembly ("memory-safe") {
+            mstore(0x00, 0x546f6b656e536574) // "TokenSet" salt – avoid slot collisions
+            mstore(0x20, token)
+            let slot := keccak256(0x00, 0x40)
+            switch tload(slot)
+            case 0 {
+                tstore(slot, 1)
+                inserted := 1
+            }
+            default {
+                inserted := 0
+            }
+        }
+    }
 
     /// @dev Computes all transfer arrays for the batch.
     /// @notice Single responsibility: iterate trades and aggregate results.
@@ -545,22 +557,23 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         bonuses = new uint256[](outTransfers.length);
         uint256 n = tradeInfos.length;
         if (outTransfers.length == 0 || n == 0) return bonuses;
+
         // Collect unique settlement tokens participating in this batch.
         IERC20[] memory poolTokens = new IERC20[](n * 2);
         uint256 tokenCount = 0;
-        // toToken is grouped by the upstream non-decreasing toTokenIndex check, so contiguous dedup can be done in a single linear pass.
-        IERC20 lastToToken = tradeInfos[0].toTokenAddress;
-        poolTokens[tokenCount++] = lastToToken;
-        for (uint256 i = 1; i < n; i++) {
+
+        // First pass: add toTokens via transient-storage set dedup.
+        for (uint256 i = 0; i < n; i++) {
             IERC20 toToken = tradeInfos[i].toTokenAddress;
-            if (address(toToken) == address(lastToToken)) continue;
-            poolTokens[tokenCount++] = toToken;
-            lastToToken = toToken;
+            if (_insertUniqueToken(toToken)) {
+                poolTokens[tokenCount++] = toToken;
+            }
         }
 
+        // Second pass: add fromTokens not yet seen.
         for (uint256 i = 0; i < n; i++) {
             IERC20 fromToken = tradeInfos[i].fromTokenAddress;
-            if (!_isInList(poolTokens, tokenCount, fromToken)) {
+            if (_insertUniqueToken(fromToken)) {
                 poolTokens[tokenCount++] = fromToken;
             }
         }
