@@ -117,11 +117,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         _;
     }
 
-    modifier onlyInteraction() {
-        require(address(this) == msg.sender, "not an interaction");
-        _;
-    }
-
     // ============ External Functions ============
 
     receive() external payable {}
@@ -203,18 +198,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         require(orderOwner == msg.sender, "caller does not own order");
         filledAmount[orderUid] = type(uint256).max;
         emit OrderInvalidated(orderOwner, orderUid);
-    }
-
-    /// @dev Clears filledAmount storage for expired orders to reclaim gas refunds.
-    /// @notice Only callable via self-call in post-settlement interactions.
-    function freeFilledAmountStorage(bytes[] calldata orderUids) external onlyInteraction {
-        _freeOrderStorage(filledAmount, orderUids);
-    }
-
-    /// @dev Clears preSignature storage for expired orders to reclaim gas refunds.
-    /// @notice Same restrictions and safety guarantees as freeFilledAmountStorage.
-    function freePreSignatureStorage(bytes[] calldata orderUids) external onlyInteraction {
-        _freeOrderStorage(preSignature, orderUids);
     }
 
     // ============================================================================
@@ -328,23 +311,11 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         }
     }
 
-    // ============================================================================
-    // STATE HELPERS
-    // ============================================================================
-
     /// @dev Updates filled amount with overflow check.
     function _updateFilledAmount(bytes memory uid, uint256 maxAmount, uint256 fillAmount) private {
         uint256 newFilled = filledAmount[uid].add(fillAmount);
         require(newFilled <= maxAmount, "order filled");
         filledAmount[uid] = newFilled;
-    }
-
-    function _freeOrderStorage(mapping(bytes => uint256) storage store, bytes[] calldata uids) private {
-        for (uint256 i = 0; i < uids.length; ++i) {
-            (,, uint32 validTo) = uids[i].extractOrderUidParams();
-            require(validTo < block.timestamp, "order still valid");
-            store[uids[i]] = 0;
-        }
     }
 
     // ============================================================================
