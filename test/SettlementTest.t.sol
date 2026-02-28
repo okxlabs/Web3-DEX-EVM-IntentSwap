@@ -433,7 +433,9 @@ contract SettlementTest is Test {
         assertEq(trimReceiverReceived, expectedTrimCap, "trimReceiver should receive capped fee (0.98%)");
         // User receives base payout (100) + surplus - trimFee
         uint256 trader1Received = tokenB.balanceOf(trader1) - trader1Before;
-        assertEq(trader1Received, 100 ether + 1910 ether - expectedTrimCap, "trader should receive payout + surplus - fee");
+        assertEq(
+            trader1Received, 100 ether + 1910 ether - expectedTrimCap, "trader should receive payout + surplus - fee"
+        );
         // Settlement should be drained
         assertEq(tokenB.balanceOf(address(settlement)), 0, "settlement should have no tokenB left");
     }
@@ -681,8 +683,11 @@ contract SettlementTest is Test {
         trade.executedAmount = sellAmount;
 
         trade.commissionInfos = new OrderLib.CommissionInfo[](1);
-        trade.commissionInfos[0] =
-            OrderLib.CommissionInfo({feePercent: feePercent, referrerWalletAddress: referral, flag: TO_TOKEN_COMMISSION});
+        trade.commissionInfos[0] = OrderLib.CommissionInfo({
+            feePercent: feePercent,
+            referrerWalletAddress: referral,
+            flag: TO_TOKEN_COMMISSION
+        });
 
         trade.solverFeeInfo = TradeLib.SolverFeeInfo({feePercent: 0, solverAddr: address(0), flag: 0});
         trade.signature = _signOrder(trade, privateKey);
@@ -717,8 +722,7 @@ contract SettlementTest is Test {
         trade.executedAmount = sellAmount;
         trade.commissionInfos = new OrderLib.CommissionInfo[](0);
 
-        trade.solverFeeInfo =
-            TradeLib.SolverFeeInfo({feePercent: feePercent, solverAddr: solverAddr, flag: flag});
+        trade.solverFeeInfo = TradeLib.SolverFeeInfo({feePercent: feePercent, solverAddr: solverAddr, flag: flag});
         trade.signature = _signOrder(trade, privateKey);
     }
 

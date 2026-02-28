@@ -69,8 +69,7 @@ library OrderLib {
     /// ```
     /// keccak256("exactIn")
     /// ```
-    bytes32 internal constant SWAPMODE_EXACTIN =
-        hex"39124995febcd74fadbdf9bbad44826dab79bc9478b4965fd0d2381c0d649b2c";
+    bytes32 internal constant SWAPMODE_EXACTIN = hex"39124995febcd74fadbdf9bbad44826dab79bc9478b4965fd0d2381c0d649b2c";
 
     /// @dev The swapMode marker value for a buy order for computing the order
     /// struct hash.
@@ -143,9 +142,7 @@ library OrderLib {
     }
 
     function commissionInfoHash(CommissionInfo memory info) internal pure returns (bytes32) {
-        return keccak256(
-            abi.encode(COMMISSION_INFO_TYPE_HASH, info.feePercent, info.referrerWalletAddress, info.flag)
-        );
+        return keccak256(abi.encode(COMMISSION_INFO_TYPE_HASH, info.feePercent, info.referrerWalletAddress, info.flag));
     }
 
     function commissionInfosHash(CommissionInfo[] memory infos) internal pure returns (bytes32 result) {

@@ -10,51 +10,46 @@ import "./interfaces/IApproveProxy.sol";
 /// @notice Explain to an end user what this does
 /// @dev Explain to a developer any extra details
 contract TokenApproveProxy is IApproveProxy, Ownable {
-  mapping(address => bool) public allowedApprove;
-  address public override tokenApprove;
+    mapping(address => bool) public allowedApprove;
+    address public override tokenApprove;
 
-  //-------------------------------
-  //------- Events ----------------
-  //-------------------------------
+    //-------------------------------
+    //------- Events ----------------
+    //-------------------------------
 
-  event AddNewProxy(address newProxy);
-  event RemoveNewProxy(address oldProxy);
-  event TokenApproveChanged(address newTokenApprove);
+    event AddNewProxy(address newProxy);
+    event RemoveNewProxy(address oldProxy);
+    event TokenApproveChanged(address newTokenApprove);
 
-  //-------------------------------
-  //------- Admin functions -------
-  //-------------------------------
+    //-------------------------------
+    //------- Admin functions -------
+    //-------------------------------
 
-  function addProxy(address _newProxy) external onlyOwner {
-    allowedApprove[_newProxy] = true;
-    emit AddNewProxy(_newProxy);
-  }
+    function addProxy(address _newProxy) external onlyOwner {
+        allowedApprove[_newProxy] = true;
+        emit AddNewProxy(_newProxy);
+    }
 
-  function removeProxy(address _oldProxy) public onlyOwner {
-    allowedApprove[_oldProxy] = false;
-    emit RemoveNewProxy(_oldProxy);
-  }
+    function removeProxy(address _oldProxy) public onlyOwner {
+        allowedApprove[_oldProxy] = false;
+        emit RemoveNewProxy(_oldProxy);
+    }
 
-  function setTokenApprove(address _tokenApprove) external onlyOwner {
-    tokenApprove = _tokenApprove;
-    emit TokenApproveChanged(_tokenApprove);
-  }
+    function setTokenApprove(address _tokenApprove) external onlyOwner {
+        tokenApprove = _tokenApprove;
+        emit TokenApproveChanged(_tokenApprove);
+    }
 
-  //-------------------------------
-  //------- Users Functions -------
-  //-------------------------------
+    //-------------------------------
+    //------- Users Functions -------
+    //-------------------------------
 
-  function claimTokens(
-    address _token,
-    address _who,
-    address _dest,
-    uint256 _amount
-  ) external override {
-    require(allowedApprove[msg.sender], "ApproveProxy: Access restricted");
-    IApprove(tokenApprove).claimTokens(_token, _who, _dest, _amount);
-  }
+    function claimTokens(address _token, address _who, address _dest, uint256 _amount) external override {
+        require(allowedApprove[msg.sender], "ApproveProxy: Access restricted");
+        IApprove(tokenApprove).claimTokens(_token, _who, _dest, _amount);
+    }
 
-  function isAllowedProxy(address _proxy) external view override returns (bool) {
-    return allowedApprove[_proxy];
-  }
+    function isAllowedProxy(address _proxy) external view override returns (bool) {
+        return allowedApprove[_proxy];
+    }
 }

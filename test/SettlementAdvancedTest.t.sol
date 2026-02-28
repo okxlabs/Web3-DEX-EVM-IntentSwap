@@ -170,7 +170,11 @@ contract SettlementAdvancedTest is Test {
         bytes memory uid = new bytes(OrderLib.UID_LENGTH);
         OrderLib.packOrderUidParams(uid, digest, trader1, trades[0].validTo);
 
-        assertEq(settlement.filledAmount(uid), 100 ether, "non-partial order must fill full fromTokenAmount, not executedAmount");
+        assertEq(
+            settlement.filledAmount(uid),
+            100 ether,
+            "non-partial order must fill full fromTokenAmount, not executedAmount"
+        );
     }
 
     // ============================================================================
@@ -832,11 +836,8 @@ contract SettlementAdvancedTest is Test {
         interactions[2] = new InteractionLib.Data[](0);
 
         // feePercent = 0, trimReceiver = address(0) — should be fine
-        SettlementTypes.SurplusFeeInfo memory surplusInfo = SettlementTypes.SurplusFeeInfo({
-            feePercent: 0,
-            trimReceiver: address(0),
-            flag: 0
-        });
+        SettlementTypes.SurplusFeeInfo memory surplusInfo =
+            SettlementTypes.SurplusFeeInfo({feePercent: 0, trimReceiver: address(0), flag: 0});
 
         vm.prank(solver);
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
@@ -889,7 +890,9 @@ contract SettlementAdvancedTest is Test {
 
         // Surplus = 19900, user gets: 100 (payout) + 19900 - 0.98 (surplus - fee)
         uint256 surplus = 20000 ether - 100 ether; // 19900
-        assertEq(traderReceived, 100 ether + surplus - expectedCap, "trader should receive payout + surplus - capped fee");
+        assertEq(
+            traderReceived, 100 ether + surplus - expectedCap, "trader should receive payout + surplus - capped fee"
+        );
 
         // Settlement drained
         assertEq(tokenB.balanceOf(address(settlement)), 0, "settlement should be drained");
@@ -1268,7 +1271,15 @@ contract SettlementAdvancedTest is Test {
         // sell 100, toGross = 100, toFees = 4% (2% commission + 2% solver), net = 96
         // toTokenAmount = 97 > 96 → revert
         trades[0] = _createTradeWithCommissionsAndSolverFee(
-            trader1PrivateKey, 0, 1, 100 ether, 97 ether, commissions, solverFeeRecipient, 20_000_000, TO_TOKEN_COMMISSION
+            trader1PrivateKey,
+            0,
+            1,
+            100 ether,
+            97 ether,
+            commissions,
+            solverFeeRecipient,
+            20_000_000,
+            TO_TOKEN_COMMISSION
         );
 
         (InteractionLib.Data[][3] memory interactions, SettlementTypes.SurplusFeeInfo memory surplusInfo) =
@@ -1640,7 +1651,15 @@ contract SettlementAdvancedTest is Test {
         // Commission is FROM_TOKEN but solver fee is TO_TOKEN → mismatch
         TradeLib.Data[] memory trades = new TradeLib.Data[](1);
         trades[0] = _createTradeWithCommissionsAndSolverFee(
-            trader1PrivateKey, 0, 1, 100 ether, 99 ether, commissions, solverFeeRecipient, 10_000_000, TO_TOKEN_COMMISSION
+            trader1PrivateKey,
+            0,
+            1,
+            100 ether,
+            99 ether,
+            commissions,
+            solverFeeRecipient,
+            10_000_000,
+            TO_TOKEN_COMMISSION
         );
 
         (InteractionLib.Data[][3] memory interactions, SettlementTypes.SurplusFeeInfo memory surplusInfo) =

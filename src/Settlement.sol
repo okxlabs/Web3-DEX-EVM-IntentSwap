@@ -90,15 +90,15 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     );
 
     event SurplusFeePaid(
-        address indexed token,
-        address indexed trimAddress,
-        uint256 feePercent,
-        uint256 feeAmount,
-        uint256 flag
+        address indexed token, address indexed trimAddress, uint256 feePercent, uint256 feeAmount, uint256 flag
     );
 
-    event SurplusFeeUserFromTokenPaid(bytes orderUID, address indexed token, address indexed userAddress, uint256 feeAmount);
-    event SurplusFeeUserToTokenPaid(bytes orderUID, address indexed token, address indexed userAddress, uint256 feeAmount);
+    event SurplusFeeUserFromTokenPaid(
+        bytes orderUID, address indexed token, address indexed userAddress, uint256 feeAmount
+    );
+    event SurplusFeeUserToTokenPaid(
+        bytes orderUID, address indexed token, address indexed userAddress, uint256 feeAmount
+    );
 
     // ============ Constructor ============
 
@@ -124,7 +124,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     }
 
     /// @notice Add an address to the set of allowed solvers.
-    /// @dev Idempotent.
     function addSolver(address solver) external onlyOwner {
         require(solver != address(0), "zero address");
         solvers[solver] = true;
@@ -132,7 +131,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     }
 
     /// @notice Remove an address from the set of allowed solvers.
-    /// @dev Idempotent.
     function removeSolver(address solver) external onlyOwner {
         require(solver != address(0), "zero address");
         solvers[solver] = false;
@@ -208,9 +206,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                 tstore(slot, 1)
                 inserted := 1
             }
-            default {
-                inserted := 0
-            }
+            default { inserted := 0 }
         }
     }
 
@@ -271,9 +267,11 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         uint256 newFilled = filledAmount[order.uid] + fromGross;
         require(newFilled <= order.data.fromTokenAmount, "order filled");
         filledAmount[order.uid] = newFilled;
+
         _addInTransfer(builder, order.owner, order.data.fromTokenAddress, fromGross - feeResult.tocFee);
         uint256 userPayoutIndex = builder.outCount;
         _addOutTransfer(builder, order.receiver, order.data.toTokenAddress, toGross - totalToFee);
+
         require(toGross - totalToFee >= order.data.toTokenAmount, "toTokenAmount not respected");
 
         tradeInfos[tradeIndex] = SettlementTypes.TradeInfo({
@@ -312,10 +310,12 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         require(data.validTo >= block.timestamp, "order expired");
         require(address(data.fromTokenAddress) != address(data.toTokenAddress), "same token swap");
         require(data.fromTokenAmount > 0, "zero fromTokenAmount");
+
         fromPrice = clearingPrices[trade.fromTokenAddressIndex];
         toPrice = clearingPrices[trade.toTokenAddressIndex];
         require(fromPrice > 0 && toPrice > 0, "zero clearing price");
         require(data.fromTokenAmount.mul(fromPrice) >= data.toTokenAmount.mul(toPrice), "limit price not respected");
+
         if (data.partiallyFillable) {
             require(trade.executedAmount > 0, "zero executedAmount");
             fromGross = trade.executedAmount;
@@ -327,7 +327,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     // ============================================================================
     // BUILDER HELPERS
     // ============================================================================
-    
+
     /// @dev Builds fromToken fee transfers and emits events.
     function _buildFromTokenFeeTransfers(
         RecoveredOrder memory order,
@@ -396,7 +396,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                 order.uid, address(token), infos[i].referrerWalletAddress, infos[i].feePercent, fee, infos[i].flag
             );
             if (fee == 0) continue;
-
             _addOutTransfer(builder, infos[i].referrerWalletAddress, token, fee);
         }
 
@@ -409,7 +408,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
             }
         }
     }
-    
+
     function _initTransferBuilder(uint256 tradeCount) private pure returns (SettlementTypes.TransferBuilder memory b) {
         b.inTransfers = new TransferLib.Data[](tradeCount);
         // - outTransfers per trade: 1 user payout + up to FeeLib.MAX_COMMISSION_ENTRIES toToken commissions + up to 1 toToken solver fee
@@ -585,7 +584,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         uint256 n
     ) private {
         // Pool is the token's current on-contract balance after mandatory payouts.
-        uint256 pool = address(token) == TransferLib.BUY_ETH_ADDRESS ? address(this).balance : token.balanceOf(address(this));
+        uint256 pool =
+            address(token) == TransferLib.BUY_ETH_ADDRESS ? address(this).balance : token.balanceOf(address(this));
         if (pool == 0) return;
 
         // First pass: collect participant weights.
@@ -619,10 +619,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                 uint256 fromWeight = tradeInfos[i].netFromForSwap;
                 if (fromWeight > 0) {
                     acc.seen++;
-                    uint256 grossShare =
-                        (acc.seen == acc.participantCount)
-                            ? (pool - acc.distributedGross)
-                            : Math.mulDiv(pool, fromWeight, acc.totalWeight);
+                    uint256 grossShare = (acc.seen == acc.participantCount)
+                        ? (pool - acc.distributedGross)
+                        : Math.mulDiv(pool, fromWeight, acc.totalWeight);
                     acc.distributedGross += grossShare;
                     if (grossShare > 0) {
                         // from-side per-order cap base is net fromToken sent to swap.
@@ -631,7 +630,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                         acc.trimTotal += fee;
                         if (netShare > 0) {
                             TransferLib.safeTransfer(token, tradeInfos[i].owner, netShare);
-                            emit SurplusFeeUserFromTokenPaid(tradeInfos[i].orderUid, address(token), tradeInfos[i].owner, netShare);
+                            emit SurplusFeeUserFromTokenPaid(
+                                tradeInfos[i].orderUid, address(token), tradeInfos[i].owner, netShare
+                            );
                         }
                     }
                 }
@@ -641,10 +642,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                 uint256 toWeight = outTransfers[tradeInfos[i].payoutIndex].amount;
                 if (toWeight > 0) {
                     acc.seen++;
-                    uint256 grossShare =
-                        (acc.seen == acc.participantCount)
-                            ? (pool - acc.distributedGross)
-                            : Math.mulDiv(pool, toWeight, acc.totalWeight);
+                    uint256 grossShare = (acc.seen == acc.participantCount)
+                        ? (pool - acc.distributedGross)
+                        : Math.mulDiv(pool, toWeight, acc.totalWeight);
                     acc.distributedGross += grossShare;
                     if (grossShare > 0) {
                         // to-side per-order cap base is toGross.
