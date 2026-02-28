@@ -96,6 +96,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     event SurplusFeeUserFromTokenPaid(
         bytes orderUID, address indexed token, address indexed userAddress, uint256 feeAmount
     );
+
     event SurplusFeeUserToTokenPaid(
         bytes orderUID, address indexed token, address indexed userAddress, uint256 feeAmount
     );
@@ -255,6 +256,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         FeeLib.FromFeeResult memory feeResult =
             FeeLib.validateAndComputeFromFees(order.data.commissionInfos, trade.solverFeeInfo, fromGross);
         uint256 netFromForSwap = fromGross - feeResult.totalFee;
+        // Round up in user's favor: ensures toGross is never truncated below fair value
         uint256 toGross = Math.mulDiv(netFromForSwap, fromPrice, toPrice, Math.Rounding.Up);
         uint256 totalToFee =
             FeeLib.computeToTokenFees(order.data.commissionInfos, trade.solverFeeInfo, toGross, feeResult.solverIsTo);
@@ -271,7 +273,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         _addInTransfer(builder, order.owner, order.data.fromTokenAddress, fromGross - feeResult.tocFee);
         uint256 userPayoutIndex = builder.outCount;
         _addOutTransfer(builder, order.receiver, order.data.toTokenAddress, toGross - totalToFee);
-
+        // User protection: net payout after all toToken fees must meet the signed minimum
         require(toGross - totalToFee >= order.data.toTokenAmount, "toTokenAmount not respected");
 
         tradeInfos[tradeIndex] = SettlementTypes.TradeInfo({
@@ -688,6 +690,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     // UTILITIES
     // ============================================================================
 
+    /// @dev ETH-out is supported, but ETH-in is not.
     function _requireNotNativeETH(IERC20 token) private pure {
         require(address(token) != TransferLib.BUY_ETH_ADDRESS, "cannot transfer native ETH");
     }
