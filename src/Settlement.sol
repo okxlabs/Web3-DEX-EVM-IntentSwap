@@ -2,6 +2,7 @@
 pragma solidity 0.8.24;
 
 import "./interfaces/IERC20.sol";
+import "./interfaces/ITokenApproveProxy.sol";
 import "./libraries/InteractionLib.sol";
 import "./libraries/OrderLib.sol";
 import "./libraries/TradeLib.sol";
@@ -14,10 +15,6 @@ import "./mixins/ReentrancyGuard.sol";
 import "./mixins/StorageAccessible.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
-
-interface ITokenApproveProxy {
-    function claimTokens(address token, address who, address dest, uint256 amount) external;
-}
 
 /// @title Settlement Contract
 /// @notice Handles batch settlement of signed orders with fee distribution.
