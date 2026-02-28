@@ -270,8 +270,10 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         _buildFromTokenFeeTransfers(order, fromGross, trade.solverFeeInfo, builder, feeResult);
         _buildToTokenFeeTransfers(order, toGross, trade.solverFeeInfo, builder, feeResult.solverIsTo);
 
-        // Step 4: Update state and finalize
-        _updateFilledAmount(order.uid, order.data.fromTokenAmount, fromGross);
+        // Step 4: Update filled amount, then finalize
+        uint256 newFilled = filledAmount[order.uid] + fromGross;
+        require(newFilled <= order.data.fromTokenAmount, "order filled");
+        filledAmount[order.uid] = newFilled;
         _addInTransfer(builder, order.owner, order.data.fromTokenAddress, fromGross - feeResult.tocFee);
         uint256 userPayoutIndex = builder.outCount;
         _addOutTransfer(builder, order.receiver, order.data.toTokenAddress, toGross - totalToFee);
@@ -323,13 +325,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         } else {
             fromGross = data.fromTokenAmount;
         }
-    }
-
-    /// @dev Updates filled amount with overflow check.
-    function _updateFilledAmount(bytes memory uid, uint256 maxAmount, uint256 fillAmount) private {
-        uint256 newFilled = filledAmount[uid].add(fillAmount);
-        require(newFilled <= maxAmount, "order filled");
-        filledAmount[uid] = newFilled;
     }
 
     // ============================================================================
