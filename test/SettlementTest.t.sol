@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
 import "forge-std/Test.sol";
@@ -529,6 +529,32 @@ contract SettlementTest is Test {
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
     }
 
+    function test_settle_revertIfMalformedSignature() public {
+        IERC20[] memory tokens = new IERC20[](2);
+        tokens[0] = IERC20(address(tokenA));
+        tokens[1] = IERC20(address(tokenB));
+
+        uint256[] memory prices = new uint256[](2);
+        prices[0] = 1 ether;
+        prices[1] = 1 ether;
+
+        TradeLib.Data[] memory trades = new TradeLib.Data[](1);
+        trades[0] = _createBasicTrade(trader1, trader1PrivateKey, 0, 1, 100 ether, 100 ether);
+        trades[0].signature = new bytes(64); // Too short — 64 instead of 65
+
+        InteractionLib.Data[][3] memory interactions;
+        interactions[0] = new InteractionLib.Data[](0);
+        interactions[1] = new InteractionLib.Data[](0);
+        interactions[2] = new InteractionLib.Data[](0);
+
+        SettlementTypes.SurplusFeeInfo memory surplusInfo =
+            SettlementTypes.SurplusFeeInfo({feePercent: 0, trimReceiver: address(0), flag: 0});
+
+        vm.prank(solver);
+        vm.expectRevert("malformed ecdsa signature");
+        settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
+    }
+
     // ============================================================================
     // EVENT TESTS
     // ============================================================================
@@ -555,10 +581,23 @@ contract SettlementTest is Test {
             SettlementTypes.SurplusFeeInfo({feePercent: 0, trimReceiver: address(0), flag: 0});
 
         // Act
+        vm.recordLogs();
         vm.prank(solver);
         settlement.settle(42, tokens, prices, trades, interactions, surplusInfo);
 
-        // Note: Event emission is verified by successful execution
+        // Verify Settlement(solver, settleId) event emitted
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bytes32 settlementEventSig = keccak256("Settlement(address,uint256)");
+        bool found = false;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics[0] == settlementEventSig) {
+                assertEq(logs[i].topics[1], bytes32(uint256(uint160(solver))), "solver mismatch in event");
+                assertEq(logs[i].topics[2], bytes32(uint256(42)), "settleId mismatch in event");
+                found = true;
+                break;
+            }
+        }
+        assertTrue(found, "Settlement event not emitted");
     }
 
     // ============================================================================
