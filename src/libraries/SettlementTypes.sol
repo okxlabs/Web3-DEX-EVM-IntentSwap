@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
 import "../interfaces/IERC20.sol";
@@ -47,7 +47,7 @@ library SettlementTypes {
         TradeInfo[] tradeInfos;
     }
 
-    /// @dev Per-trade metadata for event emission.
+    /// @dev Per-trade metadata for surplus distribution and event emission.
     struct TradeInfo {
         bytes orderUid;
         address owner;

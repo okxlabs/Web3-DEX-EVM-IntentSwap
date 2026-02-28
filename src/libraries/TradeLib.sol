@@ -17,7 +17,7 @@ library TradeLib {
         uint256 flag;
     }
 
-    /// @dev A struct representing a trade to be executed as part a batch
+    /// @dev A struct representing a trade to be executed as part of a batch
     /// settlement.
     struct Data {
         uint256 fromTokenAddressIndex;

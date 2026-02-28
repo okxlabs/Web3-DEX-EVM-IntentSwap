@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 pragma solidity 0.8.24;
 
+/// @title EIP1271 Constants
 library EIP1271 {
     /// @dev Value returned by a call to `isValidSignature` if the signature
     /// was verified successfully. The value is defined in EIP-1271 as:

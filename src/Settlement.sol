@@ -18,11 +18,6 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 /// @title Settlement Contract
 /// @notice Handles batch settlement of signed orders with fee distribution.
-/// @dev Architecture:
-///   - settle(): Orchestration only, delegates to specialized functions
-///   - _computeXxx(): Pure computation, no side effects except filledAmount
-///   - _executeXxx(): Execution only, performs actual transfers
-///   - _buildXxx(): Array construction helpers
 contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     using OrderLib for bytes;
     using SafeMath for uint256;
@@ -158,7 +153,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         require(surplusFeeInfo.feePercent == 0 || surplusFeeInfo.trimReceiver != address(0), "trimReceiver required");
         require(tokens.length == clearingPrices.length, "tokens/prices length mismatch");
 
-        // Phase 1: Pre-swap interactions
+        // Phase 1: Pre-settlement interactions
         _executeInteractions(interactions[0]);
 
         // Phase 2: Compute all transfers
@@ -167,10 +162,10 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         // Phase 3: Execute fund pulls (USER -> Settlement/recipients)
         _executeFundPulls(result.tocFromTokenFeeTransfers, result.inTransfers);
 
-        // Phase 4: Execute ToB fromToken fees (Settlement ->ToB Fee recipients)
+        // Phase 4: Execute ToB fromToken fees (Settlement -> ToB fee recipients)
         _executeTransfers(result.tobFromTokenFeeTransfers);
 
-        // Phase 5: Swap interactions
+        // Phase 5: Mid-settlement interactions
         _executeInteractions(interactions[1]);
 
         // Phase 6: Execute payouts (Settlement -> users/fee recipients)
@@ -179,7 +174,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         // Phase 7: Distribute surplus pool (all remaining token balances) to batch participants by execution-weighted contribution.
         uint256[] memory bonuses = _executeSurplusDistribution(result.outTransfers, result.tradeInfos, surplusFeeInfo);
 
-        // Phase 8: Post-settlement interactions (self-calls only, e.g. storage cleanup)
+        // Phase 8: Post-settlement interactions
         _executeInteractions(interactions[2]);
 
         // Phase 9: Emit trade events
@@ -219,8 +214,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         }
     }
 
-    /// @dev Computes all transfer arrays for the batch.
-    /// @notice Single responsibility: iterate trades and aggregate results.
+    /// @dev Iterates all trades: validates orders, computes fees, updates filledAmount,
+    /// emits fee events, and aggregates transfer arrays for subsequent execution phases.
     function _computeAllTransfers(
         IERC20[] calldata tokens,
         uint256[] calldata clearingPrices,
@@ -234,7 +229,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
         uint256 prevToTokenIndex = 0;
         for (uint256 i = 0; i < n; ++i) {
-            require(trades[i].toTokenAddressIndex >= prevToTokenIndex, "toTokenAddressIndex must be greater than previous");
+            require(trades[i].toTokenAddressIndex >= prevToTokenIndex, "trades not ordered by toToken");
             _processSingleTrade(tokens, clearingPrices, trades[i], order, builder, result.tradeInfos, i);
             prevToTokenIndex = trades[i].toTokenAddressIndex;
         }
@@ -546,7 +541,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
     /// @dev Distributes all remaining token balances as a surplus pool.
     /// Participants for each token are all executed trades that involve the token
-    /// on either side (from/to), weighted by executed amount in that token.
+    /// on either side (from-side weighted by netFromForSwap, to-side weighted by net payout).
     function _executeSurplusDistribution(
         TransferLib.Data[] memory outTransfers,
         SettlementTypes.TradeInfo[] memory tradeInfos,
@@ -679,7 +674,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         }
     }
 
-    /// @dev Executes pre-swap and mid-swap interaction calls.
+    /// @dev Executes interaction calls (used for pre/mid/post-settlement phases).
     function _executeInteractions(InteractionLib.Data[] calldata interactions) private {
         for (uint256 i = 0; i < interactions.length; ++i) {
             InteractionLib.Data calldata ix = interactions[i];

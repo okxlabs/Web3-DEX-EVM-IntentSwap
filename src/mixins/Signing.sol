@@ -5,7 +5,7 @@ import "../interfaces/EIP1271.sol";
 import "../libraries/OrderLib.sol";
 import "../libraries/TradeLib.sol";
 
-/// @title Signing Library
+/// @title Signing
 abstract contract Signing {
     using OrderLib for OrderLib.Data;
     using OrderLib for bytes;
@@ -88,7 +88,7 @@ abstract contract Signing {
     ///
     /// @param orderUid The unique identifier of the order to pre-sign.
     /// @param signed True to set the order as tradable with pre-sign, false to
-    /// false to unset it.
+    /// unset it.
     function setPreSignature(bytes calldata orderUid, bool signed) external {
         (, address owner,) = orderUid.extractOrderUidParams();
         require(owner == msg.sender, "cannot presign order");
@@ -163,7 +163,7 @@ abstract contract Signing {
     /// @dev Perform an ECDSA recover for the specified message and calldata
     /// signature.
     ///
-    /// The signature is encoded by tighyly packing the following struct:
+    /// The signature is encoded by tightly packing the following struct:
     /// ```
     /// struct EncodedSignature {
     ///     bytes32 r;
@@ -299,7 +299,7 @@ abstract contract Signing {
     ///
     /// @param orderDigest The EIP-712 signing digest derived from the order
     /// parameters.
-    /// @param encodedSignature The pre-sign signature reprenting the order UID.
+    /// @param encodedSignature The pre-sign signature representing the order UID.
     /// @param validTo The order expiry timestamp.
     /// @return owner The address of the signer.
     function recoverPreSigner(bytes32 orderDigest, bytes calldata encodedSignature, uint32 validTo)

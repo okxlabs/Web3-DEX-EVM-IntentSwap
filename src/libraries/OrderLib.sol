@@ -81,35 +81,8 @@ library OrderLib {
     /// ```
     bytes32 internal constant SWAPMODE_BUY = hex"6ed88e868af0a1983e3886d5f3e95a2fafbd6c3450bc229e27342283dc429ccc";
 
-    /// @dev The TokenBalance marker value for using direct ERC20 balances for
-    /// computing the order struct hash.
-    ///
-    /// This value is pre-computed from the following expression:
-    /// ```
-    /// keccak256("erc20")
-    /// ```
-    bytes32 internal constant BALANCE_ERC20 = hex"5a28e9363bb942b639270062aa6bb295f434bcdfc42c97267bf003f272060dc9";
-
-    /// @dev The TokenBalance marker value for using an "external" balance mode
-    /// for computing the order struct hash.
-    ///
-    /// This value is pre-computed from the following expression:
-    /// ```
-    /// keccak256("external")
-    /// ```
-    bytes32 internal constant BALANCE_EXTERNAL = hex"abee3b73373acd583a130924aad6dc38cfdc44ba0555ba94ce2ff63980ea0632";
-
-    /// @dev The TokenBalance marker value for using an "internal" balance mode
-    /// for computing the order struct hash.
-    ///
-    /// This value is pre-computed from the following expression:
-    /// ```
-    /// keccak256("internal")
-    /// ```
-    bytes32 internal constant BALANCE_INTERNAL = hex"4ac99ace14ee0a5ef932dc609df0943ab7ac16b7583634612f8dc35a4289a6ce";
-
     /// @dev Marker address used to indicate that the receiver of the trade
-    /// proceeds should the owner of the order.
+    /// proceeds should be the owner of the order.
     ///
     /// This is chosen to be `address(0)` for gas efficiency as it is expected
     /// to be the most common case.
@@ -157,7 +130,7 @@ library OrderLib {
         // NOTE: Now that we have the struct hash, compute the EIP-712 signing
         // hash using scratch memory past the free memory pointer. The signing
         // hash is computed from `"\x19\x01" || domainSeparator || structHash`.
-        // <https://docs.soliditylang.org/en/v0.7.6/internals/layout_in_memory.html#layout-in-memory>
+        // <https://docs.soliditylang.org/en/v0.8.24/internals/layout_in_memory.html#layout-in-memory>
         // <https://github.com/ethereum/EIPs/blob/master/EIPS/eip-712.md#specification>
         // solhint-disable-next-line no-inline-assembly
         assembly ("memory-safe") {
@@ -234,9 +207,9 @@ library OrderLib {
     ///
     /// @param orderUid The unique identifier used to represent an order in
     /// the protocol. This uid is the packed concatenation of the order digest,
-    /// the validTo order parameter and the address of the user who created the
-    /// order. It is used by the user to interface with the contract directly,
-    /// and not by calls that are triggered by the solvers.
+    /// the owner address and the validTo order parameter. It is used by the
+    /// user to interface with the contract directly, and not by calls that are
+    /// triggered by the solvers.
     /// @return orderDigest The EIP-712 signing digest derived from the order
     /// parameters.
     /// @return owner The address of the user who owns this order.

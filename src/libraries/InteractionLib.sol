@@ -47,8 +47,8 @@ library InteractionLib {
             // value does not need to be shifted since `bytesN` values are left
             // aligned, and the value does not need to be masked since masking
             // occurs when the value is accessed and not stored:
-            // <https://docs.soliditylang.org/en/v0.7.6/abi-spec.html#encoding-of-indexed-event-parameters>
-            // <https://docs.soliditylang.org/en/v0.7.6/assembly.html#access-to-external-variables-functions-and-libraries>
+            // <https://docs.soliditylang.org/en/v0.8.24/abi-spec.html#encoding-of-indexed-event-parameters>
+            // <https://docs.soliditylang.org/en/v0.8.24/assembly.html#access-to-external-variables-functions-and-libraries>
             // solhint-disable-next-line no-inline-assembly
             assembly ("memory-safe") {
                 result := calldataload(callData.offset)
