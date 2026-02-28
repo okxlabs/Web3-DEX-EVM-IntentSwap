@@ -36,6 +36,10 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     ///      If one order participates in both from-side and to-side surplus, the combined theoretical cap is ~1.96%.
     uint256 private constant QUOTE_IMPROVEMENT_FEE_CAP_PERCENT = 9_800_000;
 
+    /// @dev Transient-storage namespace for token dedup set.
+    /// bytes32(uint256(keccak256("Settlement.uniqueTokenSet")) - 1)
+    bytes32 private constant _TOKEN_SET_NS = 0xa22590d89a282e4a4cb338bbac16a503583641111dac8ed65da19c682b55daab;
+
     // ============ Access Control ============
 
     /// @dev Allowed solvers mapping.
@@ -101,7 +105,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         uint256 flag
     );
 
-    event SurplusFeeUserPaid(bytes orderUID, address indexed token, address indexed userAddress, uint256 feeAmount);
+    event SurplusFeeUserFromTokenPaid(bytes orderUID, address indexed token, address indexed userAddress, uint256 feeAmount);
+    event SurplusFeeUserToTokenPaid(bytes orderUID, address indexed token, address indexed userAddress, uint256 feeAmount);
 
     // ============ Constructor ============
 
@@ -198,12 +203,12 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     // ============================================================================
 
     /// @dev Inserts a token into a transient-storage set.
-    /// Uses keccak256(salt, token) as the tstore slot — O(1) with no memory allocation.
+    /// Uses keccak256(namespace, token) as the tstore slot — O(1) with no memory allocation.
     /// Transient storage auto-clears at end of transaction; no manual cleanup needed.
     /// @return inserted True if token was not present and has been inserted.
     function _insertUniqueToken(IERC20 token) private returns (bool inserted) {
         assembly ("memory-safe") {
-            mstore(0x00, 0x546f6b656e536574) // "TokenSet" salt – avoid slot collisions
+            mstore(0x00, _TOKEN_SET_NS)
             mstore(0x20, token)
             let slot := keccak256(0x00, 0x40)
             switch tload(slot)
@@ -634,7 +639,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                         acc.trimTotal += fee;
                         if (netShare > 0) {
                             TransferLib.safeTransfer(token, tradeInfos[i].owner, netShare);
-                            emit SurplusFeeUserPaid(tradeInfos[i].orderUid, address(token), tradeInfos[i].owner, netShare);
+                            emit SurplusFeeUserFromTokenPaid(tradeInfos[i].orderUid, address(token), tradeInfos[i].owner, netShare);
                         }
                     }
                 }
@@ -659,12 +664,13 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                         bonuses[idx] += netShare;
                         if (netShare > 0) {
                             TransferLib.safeTransfer(token, recipient, netShare);
-                            emit SurplusFeeUserPaid(tradeInfos[i].orderUid, address(token), recipient, netShare);
+                            emit SurplusFeeUserToTokenPaid(tradeInfos[i].orderUid, address(token), recipient, netShare);
                         }
                     }
                 }
             }
         }
+
         if (surplusInfo.feePercent > 0) {
             emit SurplusFeePaid(
                 address(token), surplusInfo.trimReceiver, surplusInfo.feePercent, acc.trimTotal, surplusInfo.flag
