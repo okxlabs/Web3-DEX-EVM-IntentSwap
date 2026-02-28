@@ -61,32 +61,6 @@
   },
   {
     "type": "function",
-    "name": "freeFilledAmountStorage",
-    "inputs": [
-      {
-        "name": "orderUids",
-        "type": "bytes[]",
-        "internalType": "bytes[]"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "freePreSignatureStorage",
-    "inputs": [
-      {
-        "name": "orderUids",
-        "type": "bytes[]",
-        "internalType": "bytes[]"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
     "name": "getStorageAt",
     "inputs": [
       {

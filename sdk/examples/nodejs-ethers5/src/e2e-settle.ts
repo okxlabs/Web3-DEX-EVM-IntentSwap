@@ -149,7 +149,7 @@ async function main() {
     const encodedType = encoder.encodeType('Order');
     const typeHash = ethers.utils.id(encodedType);
     const expectedType =
-      'Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromTokenAmount,uint256 toTokenAmount,uint32 validTo,bytes32 appData,bytes32 swapMode,bool partiallyFillable,address owner,CommissionInfo[] commissionInfos)CommissionInfo(uint256 feePercent,address referrerWalletAddress,uint256 flag)';
+      'Order(address fromTokenAddress,address toTokenAddress,address owner,address receiver,uint256 fromTokenAmount,uint256 toTokenAmount,uint32 validTo,bytes32 appData,bytes32 swapMode,bool partiallyFillable,CommissionInfo[] commissionInfos)CommissionInfo(uint256 feePercent,address referrerWalletAddress,uint256 flag)';
     const expectedTypeHash = ethers.utils.id(expectedType);
     console.log('EIP712 encodeType(Order):', encodedType);
     console.log('EIP712 typeHash(Order):', typeHash);

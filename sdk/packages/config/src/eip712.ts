@@ -18,6 +18,7 @@ export const EIP712_ORDER_TYPES = {
   Order: [
     { name: 'fromTokenAddress', type: 'address' },
     { name: 'toTokenAddress', type: 'address' },
+    { name: 'owner', type: 'address' },
     { name: 'receiver', type: 'address' },
     { name: 'fromTokenAmount', type: 'uint256' },
     { name: 'toTokenAmount', type: 'uint256' },
@@ -25,7 +26,6 @@ export const EIP712_ORDER_TYPES = {
     { name: 'appData', type: 'bytes32' },
     { name: 'swapMode', type: 'bytes32' },
     { name: 'partiallyFillable', type: 'bool' },
-    { name: 'owner', type: 'address' },
     { name: 'commissionInfos', type: 'CommissionInfo[]' },
   ],
   CommissionInfo: [

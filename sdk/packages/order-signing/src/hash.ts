@@ -30,7 +30,7 @@ export const TYPE_HASHES = {
   DOMAIN: '0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f',
 
   // keccak256(
-  //   "Order(address fromTokenAddress,address toTokenAddress,address receiver,uint256 fromTokenAmount,uint256 toTokenAmount,uint32 validTo,bytes32 appData,bytes32 swapMode,bool partiallyFillable,address owner,CommissionInfo[] commissionInfos)" +
+  //   "Order(address fromTokenAddress,address toTokenAddress,address owner,address receiver,uint256 fromTokenAmount,uint256 toTokenAmount,uint32 validTo,bytes32 appData,bytes32 swapMode,bool partiallyFillable,CommissionInfo[] commissionInfos)" +
   //   "CommissionInfo(uint256 feePercent,address referrerWalletAddress,uint256 flag)"
   // )
   ORDER: ORDER_TYPE_HASH,
@@ -116,6 +116,7 @@ export function hashOrderStruct(
       'bytes32', // type hash
       'address', // fromTokenAddress
       'address', // toTokenAddress
+      'address', // owner
       'address', // receiver
       'uint256', // fromTokenAmount
       'uint256', // toTokenAmount
@@ -123,13 +124,13 @@ export function hashOrderStruct(
       'bytes32', // appData
       'bytes32', // swapMode
       'bool', // partiallyFillable
-      'address', // owner
       'bytes32', // commissionInfosHash
     ],
     [
       orderTypeHash,
       order.fromTokenAddress,
       order.toTokenAddress,
+      order.owner,
       order.receiver,
       order.fromTokenAmount.toString(),
       order.toTokenAmount.toString(),
@@ -137,7 +138,6 @@ export function hashOrderStruct(
       order.appData,
       ORDER_KIND_HASH[order.swapMode],
       order.partiallyFillable,
-      order.owner,
       commissionInfosHash,
     ]
   );
