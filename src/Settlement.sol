@@ -345,7 +345,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
             if (feeResult.isToB) {
                 _addToBFromTransfer(
-                    builder, order.uid, token, infos[i].referrerWalletAddress, infos[i].feePercent, fee, infos[i].flag
+                    builder, token, infos[i].referrerWalletAddress, infos[i].feePercent, fee, infos[i].flag
                 );
             } else {
                 _addToCTransfer(builder, order.owner, token, infos[i].referrerWalletAddress, fee);
@@ -360,7 +360,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
                 if ((solverFeeInfo.flag & FeeLib.IS_TO_B) != 0) {
                     _addToBFromTransfer(
                         builder,
-                        order.uid,
                         token,
                         solverFeeInfo.solverAddr,
                         solverFeeInfo.feePercent,
@@ -443,7 +442,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
     function _addToBFromTransfer(
         SettlementTypes.TransferBuilder memory b,
-        bytes memory uid,
         IERC20 token,
         address recipient,
         uint256 feePercent,
@@ -451,7 +449,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         uint256 flag
     ) private pure {
         b.tobFromTransfers[b.tobFromCount++] =
-            SettlementTypes.ToBFromTokenFeeTransfer(uid, token, recipient, feePercent, amount, flag);
+            SettlementTypes.ToBFromTokenFeeTransfer(token, recipient, feePercent, amount, flag);
     }
 
     function _finalizeArray(TransferLib.Data[] memory src, uint256 len)

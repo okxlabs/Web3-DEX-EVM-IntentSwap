@@ -19,7 +19,6 @@ library SettlementTypes {
 
     /// @dev ToB fromToken fee transfer (Settlement -> referral/solver, pre-swap).
     struct ToBFromTokenFeeTransfer {
-        bytes orderUid;
         IERC20 token;
         address recipient;
         uint256 feePercent;
