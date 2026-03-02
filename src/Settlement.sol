@@ -278,7 +278,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         require(toGross - totalToFee >= order.data.toTokenAmount, "toTokenAmount not respected");
 
         tradeInfos[tradeIndex] = SettlementTypes.TradeInfo({
-            orderUid: order.uid,
+            orderUid: _copyBytes(order.uid),
             owner: order.owner,
             fromTokenAddress: order.data.fromTokenAddress,
             toTokenAddress: order.data.toTokenAddress,
@@ -683,6 +683,20 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     // ============================================================================
     // UTILITIES
     // ============================================================================
+
+    /// @dev Deep-copies a bytes value so it is not aliased with the source.
+    function _copyBytes(bytes memory src) private pure returns (bytes memory dst) {
+        dst = new bytes(src.length);
+        assembly ("memory-safe") {
+            let len := mload(src)
+            // copy length + data (32 + len bytes, rounded up to 32-byte words)
+            let words := add(div(len, 32), 1)
+            for { let i := 0 } lt(i, words) { i := add(i, 1) } {
+                let offset := mul(add(i, 1), 32)
+                mstore(add(dst, offset), mload(add(src, offset)))
+            }
+        }
+    }
 
     /// @dev ETH-out is supported, but ETH-in is not.
     function _requireNotNativeETH(IERC20 token) private pure {
