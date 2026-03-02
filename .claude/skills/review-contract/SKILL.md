@@ -190,7 +190,7 @@ These can be detected using a **shared vulnerability ruleset** that applies to a
    ```bash
    python scripts/check_patterns.py <target>
    ```
-   Checks Top 20 vulnerability patterns from the shared ruleset
+   Checks Top 23 vulnerability patterns from the shared ruleset
 
 3. **Manual verification**
    - Apply checklist from `references/vulnerability-checklist.md`
@@ -282,7 +282,7 @@ User: /review-contract src/ --security-only
 Claude:
 Performing Security Review (no design.md provided)...
 - Running Slither...
-- Checking Top 20 vulnerability patterns...
+- Checking Top 23 vulnerability patterns...
 [Lists security findings]
 
 Note: Logic Review skipped. To verify business logic,
@@ -299,7 +299,7 @@ Logic Review is **performed manually by Claude** rather than via automated scrip
 
 - **Why manual?** Logic verification requires semantic understanding of design intent, context-aware analysis, and flexible reasoning that cannot be captured in simple pattern matching
 - **Process**: Claude reads design.md, analyzes contract implementation, and identifies discrepancies between intended and actual behavior
-- **Reference**: Follow the 6-step Logic Review Process described in the Phase 1 section above
+- **Reference**: Follow the 7-step Logic Review Process described in the Phase 1 section above
 
 ### Phase 2: Security Review Scripts
 
@@ -321,7 +321,7 @@ Logic Review is **performed manually by Claude** rather than via automated scrip
 
 ### Security Review References
 
-- **`references/vulnerability-checklist.md`** - Top 20 vulnerability ruleset
+- **`references/vulnerability-checklist.md`** - Top 23 vulnerability ruleset
   - Each vulnerability fully documented
   - Detection patterns
   - Code examples
