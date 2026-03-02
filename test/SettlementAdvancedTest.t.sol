@@ -113,7 +113,7 @@ contract SettlementAdvancedTest is Test {
         order.owner = trader1;
         order.receiver = address(0);
         order.fromTokenAmount = 100 ether;
-        order.toTokenAmount = trades[0].toTokenAmount; // scaled: (100*50)/100 = 50 ether
+        order.toTokenAmount = trades[0].toTokenAmount; // full-order minimum: 100 ether
         order.validTo = trades[0].validTo;
         order.appData = bytes32(0);
         order.swapMode = OrderLib.SWAPMODE_EXACTIN;
@@ -1290,6 +1290,53 @@ contract SettlementAdvancedTest is Test {
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
     }
 
+    /// @notice Test that partial fill enforces proportional toTokenAmount protection
+    function test_settle_partialFillRevertIfToTokenAmountNotRespected() public {
+        IERC20[] memory tokens = new IERC20[](2);
+        tokens[0] = IERC20(address(tokenA));
+        tokens[1] = IERC20(address(tokenB));
+
+        uint256[] memory prices = new uint256[](2);
+        prices[0] = 1 ether;
+        prices[1] = 1 ether;
+
+        // 2% toToken commission
+        OrderLib.CommissionInfo[] memory commissions = new OrderLib.CommissionInfo[](1);
+        commissions[0] = OrderLib.CommissionInfo({
+            feePercent: 20_000_000, // 2%
+            referrerWalletAddress: referral1,
+            flag: TO_TOKEN_COMMISSION
+        });
+
+        // Partial fill: sell 100, buy 100, execute 50
+        // Contract scales minToAmount = 100 * 50 / 100 = 50
+        // toGross = 50, totalToFee = 4% of 50 = 2, net = 48 < 50 → revert
+        TradeLib.Data memory trade;
+        trade.fromTokenAddressIndex = 0;
+        trade.toTokenAddressIndex = 1;
+        trade.receiver = address(0);
+        trade.fromTokenAmount = 100 ether;
+        trade.toTokenAmount = 100 ether;
+        trade.validTo = uint32(block.timestamp + 1 hours);
+        trade.appData = bytes32(0);
+        trade.owner = trader1;
+        trade.flags = 0x02; // partiallyFillable
+        trade.executedAmount = 50 ether;
+        trade.commissionInfos = commissions;
+        trade.solverFeeInfo = TradeLib.SolverFeeInfo(20_000_000, solverFeeRecipient, TO_TOKEN_COMMISSION);
+        trade.signature = _signOrder(trade, trader1PrivateKey);
+
+        TradeLib.Data[] memory trades = new TradeLib.Data[](1);
+        trades[0] = trade;
+
+        (InteractionLib.Data[][3] memory interactions, SettlementTypes.SurplusFeeInfo memory surplusInfo) =
+            _defaultParams();
+
+        vm.prank(solver);
+        vm.expectRevert("toTokenAmount not respected");
+        settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
+    }
+
     // ============================================================================
     // FORBIDDEN INTERACTION TEST
     // ============================================================================
@@ -2016,9 +2063,9 @@ contract SettlementAdvancedTest is Test {
         trade.toTokenAddressIndex = toTokenIndex;
         trade.receiver = address(0);
         trade.fromTokenAmount = sellAmount;
-        // `toTokenAmount` is the minimum amount the user must receive for THIS execution.
-        // For partial fills, this must be proportional to `executedAmount`.
-        trade.toTokenAmount = (buyAmount * executedAmount) / sellAmount;
+        // `toTokenAmount` is the full-order minimum buy amount. The contract scales it
+        // proportionally by `fromGross / fromTokenAmount` for partial fills.
+        trade.toTokenAmount = buyAmount;
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.owner = vm.addr(privateKey);
