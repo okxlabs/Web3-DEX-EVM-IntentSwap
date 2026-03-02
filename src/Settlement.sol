@@ -250,7 +250,8 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         recoverOrderFromTrade(order, tokens, trade);
 
         // Step 1: Validate order and compute amounts
-        (uint256 fromGross, uint256 fromPrice, uint256 toPrice) = _validateOrder(order.data, clearingPrices, trade);
+        (uint256 fromPrice, uint256 toPrice) = _validateOrder(order.data, clearingPrices, trade);
+        uint256 fromGross = order.data.fromTokenAmount;
 
         // Step 2: Compute all fees via FeeLib
         FeeLib.FromFeeResult memory feeResult =
@@ -307,7 +308,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     function _validateOrder(OrderLib.Data memory data, uint256[] calldata clearingPrices, TradeLib.Data calldata trade)
         private
         view
-        returns (uint256 fromGross, uint256 fromPrice, uint256 toPrice)
+        returns (uint256 fromPrice, uint256 toPrice)
     {
         require(data.validTo >= block.timestamp, "order expired");
         require(address(data.fromTokenAddress) != address(data.toTokenAddress), "same token swap");
@@ -317,8 +318,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         toPrice = clearingPrices[trade.toTokenAddressIndex];
         require(fromPrice > 0 && toPrice > 0, "zero clearing price");
         require(data.fromTokenAmount.mul(fromPrice) >= data.toTokenAmount.mul(toPrice), "limit price not respected");
-
-        fromGross = data.fromTokenAmount;
     }
 
     // ============================================================================
