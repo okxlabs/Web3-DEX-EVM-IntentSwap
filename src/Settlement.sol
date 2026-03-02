@@ -274,12 +274,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         uint256 userPayoutIndex = builder.outCount;
         _addOutTransfer(builder, order.receiver, order.data.toTokenAddress, toGross - totalToFee);
         // User protection: net payout after all toToken fees must meet the signed minimum.
-        {
-            uint256 minToAmount = order.data.partiallyFillable
-                ? Math.mulDiv(order.data.toTokenAmount, fromGross, order.data.fromTokenAmount, Math.Rounding.Up)
-                : order.data.toTokenAmount;
-            require(toGross - totalToFee >= minToAmount, "toTokenAmount not respected");
-        }
+        require(toGross - totalToFee >= order.data.toTokenAmount, "toTokenAmount not respected");
 
         tradeInfos[tradeIndex] = SettlementTypes.TradeInfo({
             orderUid: order.uid,
@@ -323,12 +318,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         require(fromPrice > 0 && toPrice > 0, "zero clearing price");
         require(data.fromTokenAmount.mul(fromPrice) >= data.toTokenAmount.mul(toPrice), "limit price not respected");
 
-        if (data.partiallyFillable) {
-            require(trade.executedAmount > 0, "zero executedAmount");
-            fromGross = trade.executedAmount;
-        } else {
-            fromGross = data.fromTokenAmount;
-        }
+        fromGross = data.fromTokenAmount;
     }
 
     // ============================================================================
