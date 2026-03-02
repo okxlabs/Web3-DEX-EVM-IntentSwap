@@ -276,7 +276,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         // User protection: net payout after all toToken fees must meet the signed minimum.
         {
             uint256 minToAmount = order.data.partiallyFillable
-                ? Math.mulDiv(order.data.toTokenAmount, fromGross, order.data.fromTokenAmount)
+                ? Math.mulDiv(order.data.toTokenAmount, fromGross, order.data.fromTokenAmount, Math.Rounding.Up)
                 : order.data.toTokenAmount;
             require(toGross - totalToFee >= minToAmount, "toTokenAmount not respected");
         }
