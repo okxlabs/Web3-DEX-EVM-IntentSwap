@@ -211,7 +211,13 @@ These can be detected using a **shared vulnerability ruleset** that applies to a
    - Each vulnerability has detection rules and examples
    - No design knowledge needed
 
-4. **Generate security report**
+4. **Exploitability verification** (for each finding rated MEDIUM or above)
+   - Trace the complete execution path from entry point to stated impact
+   - Check if existing guards (reentrancy guard, revert pattern, access control) block the path
+   - Verify the stated impact is actually achievable given the contract's constraints
+   - Downgrade or dismiss findings where mitigations fully neutralize the attack path
+
+5. **Generate security report**
    - Critical/High/Medium/Low/Info severity
    - Each finding includes: location, description, impact, fix
    - References to SWC/OWASP standards
