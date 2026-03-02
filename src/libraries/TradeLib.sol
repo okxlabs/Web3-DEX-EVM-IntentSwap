@@ -97,7 +97,9 @@ library TradeLib {
         // NOTE: Only exactIn orders are supported by the current design.
         require(flags & 0x01 == 0, "only exactIn supported");
         swapMode = OrderLib.SWAPMODE_EXACTIN;
-        partiallyFillable = flags & 0x02 != 0;
+        // NOTE: Partial fills are disabled. Reject if bit1 is set.
+        require(flags & 0x02 == 0, "partial fill not supported");
+        partiallyFillable = false;
 
         // NOTE: Take advantage of the fact that Solidity will revert if the
         // following expression does not produce a valid enum value. This means

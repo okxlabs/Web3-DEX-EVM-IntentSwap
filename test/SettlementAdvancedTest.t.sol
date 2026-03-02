@@ -71,11 +71,11 @@ contract SettlementAdvancedTest is Test {
     }
 
     // ============================================================================
-    // PARTIAL FILL TESTS
+    // PARTIAL FILL DISABLED TESTS
     // ============================================================================
 
-    /// @notice Test partially fillable order with partial execution
-    function test_settle_partiallyFillableOrder() public {
+    /// @notice Test that partial fill flag (bit1) is rejected
+    function test_settle_revertIfPartialFillFlag() public {
         IERC20[] memory tokens = new IERC20[](2);
         tokens[0] = IERC20(address(tokenA));
         tokens[1] = IERC20(address(tokenB));
@@ -89,46 +89,21 @@ contract SettlementAdvancedTest is Test {
             trader1PrivateKey,
             0,
             1,
-            100 ether, // total sellAmount
-            100 ether, // total buyAmount
-            50 ether // executedAmount (50%)
+            100 ether,
+            100 ether,
+            50 ether
         );
 
         (InteractionLib.Data[][3] memory interactions, SettlementTypes.SurplusFeeInfo memory surplusInfo) =
             _defaultParams();
 
-        uint256 balanceBefore = tokenA.balanceOf(trader1);
-
         vm.prank(solver);
+        vm.expectRevert("partial fill not supported");
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
-
-        // FromToken residuals are refunded after settlement (no swap interactions here)
-        assertEq(tokenA.balanceOf(trader1), balanceBefore, "should refund fromToken residual");
-
-        // Verify filledAmount is updated to 50 ether (the executedAmount)
-        // Reconstruct the exact order that was signed (toTokenAmount is scaled proportionally)
-        OrderLib.Data memory order;
-        order.fromTokenAddress = IERC20(address(tokenA));
-        order.toTokenAddress = IERC20(address(tokenB));
-        order.owner = trader1;
-        order.receiver = address(0);
-        order.fromTokenAmount = 100 ether;
-        order.toTokenAmount = trades[0].toTokenAmount; // full-order minimum: 100 ether
-        order.validTo = trades[0].validTo;
-        order.appData = bytes32(0);
-        order.swapMode = OrderLib.SWAPMODE_EXACTIN;
-        order.partiallyFillable = true;
-        order.commissionInfos = new OrderLib.CommissionInfo[](0);
-
-        bytes32 digest = OrderLib.hash(order, settlement.domainSeparator());
-        bytes memory uid = new bytes(56);
-        OrderLib.packOrderUidParams(uid, digest, trader1, trades[0].validTo);
-
-        assertEq(settlement.filledAmount(uid), 50 ether, "filledAmount should be 50 ether after partial fill");
     }
 
-    /// @notice Test that non-partial order cannot be partially filled
-    function test_settle_nonPartialOrderMustFillCompletely() public {
+    /// @notice Test that fill-or-kill order always uses full fromTokenAmount
+    function test_settle_fillOrKillUsesFullAmount() public {
         IERC20[] memory tokens = new IERC20[](2);
         tokens[0] = IERC20(address(tokenA));
         tokens[1] = IERC20(address(tokenB));
@@ -138,15 +113,13 @@ contract SettlementAdvancedTest is Test {
         prices[1] = 1 ether;
 
         TradeLib.Data[] memory trades = new TradeLib.Data[](1);
-        // Non-partial order (flags = 0)
+        // Fill-or-kill order (flags = 0)
         trades[0] = _createBasicTrade(trader1PrivateKey, 0, 1, 100 ether, 100 ether);
-        // executedAmount is ignored for non-partial orders
+        // executedAmount is ignored for fill-or-kill orders
         trades[0].executedAmount = 50 ether;
 
         (InteractionLib.Data[][3] memory interactions, SettlementTypes.SurplusFeeInfo memory surplusInfo) =
             _defaultParams();
-
-        uint256 balanceBefore = tokenA.balanceOf(trader1);
 
         vm.prank(solver);
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
@@ -173,7 +146,7 @@ contract SettlementAdvancedTest is Test {
         assertEq(
             settlement.filledAmount(uid),
             100 ether,
-            "non-partial order must fill full fromTokenAmount, not executedAmount"
+            "fill-or-kill order must fill full fromTokenAmount"
         );
     }
 
@@ -1290,8 +1263,8 @@ contract SettlementAdvancedTest is Test {
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
     }
 
-    /// @notice Test that partial fill enforces proportional toTokenAmount protection
-    function test_settle_partialFillRevertIfToTokenAmountNotRespected() public {
+    /// @notice Test that partial fill flag is rejected even with commissions
+    function test_settle_revertIfPartialFillFlagWithCommissions() public {
         IERC20[] memory tokens = new IERC20[](2);
         tokens[0] = IERC20(address(tokenA));
         tokens[1] = IERC20(address(tokenB));
@@ -1300,7 +1273,6 @@ contract SettlementAdvancedTest is Test {
         prices[0] = 1 ether;
         prices[1] = 1 ether;
 
-        // 2% toToken commission
         OrderLib.CommissionInfo[] memory commissions = new OrderLib.CommissionInfo[](1);
         commissions[0] = OrderLib.CommissionInfo({
             feePercent: 20_000_000, // 2%
@@ -1308,9 +1280,6 @@ contract SettlementAdvancedTest is Test {
             flag: TO_TOKEN_COMMISSION
         });
 
-        // Partial fill: sell 100, buy 100, execute 50
-        // Contract scales minToAmount = 100 * 50 / 100 = 50
-        // toGross = 50, totalToFee = 4% of 50 = 2, net = 48 < 50 → revert
         TradeLib.Data memory trade;
         trade.fromTokenAddressIndex = 0;
         trade.toTokenAddressIndex = 1;
@@ -1320,7 +1289,7 @@ contract SettlementAdvancedTest is Test {
         trade.validTo = uint32(block.timestamp + 1 hours);
         trade.appData = bytes32(0);
         trade.owner = trader1;
-        trade.flags = 0x02; // partiallyFillable
+        trade.flags = 0x02; // partiallyFillable — now rejected
         trade.executedAmount = 50 ether;
         trade.commissionInfos = commissions;
         trade.solverFeeInfo = TradeLib.SolverFeeInfo(20_000_000, solverFeeRecipient, TO_TOKEN_COMMISSION);
@@ -1333,7 +1302,7 @@ contract SettlementAdvancedTest is Test {
             _defaultParams();
 
         vm.prank(solver);
-        vm.expectRevert("toTokenAmount not respected");
+        vm.expectRevert("partial fill not supported");
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
     }
 
@@ -1450,11 +1419,11 @@ contract SettlementAdvancedTest is Test {
     }
 
     // ============================================================================
-    // CUMULATIVE PARTIAL FILL TEST
+    // CUMULATIVE PARTIAL FILL DISABLED TEST
     // ============================================================================
 
-    /// @notice Test two sequential partial fills that cumulatively fill an order
-    function test_settle_partialFillCumulativeFill() public {
+    /// @notice Test that cumulative partial fills are no longer supported
+    function test_settle_revertIfCumulativePartialFill() public {
         IERC20[] memory tokens = new IERC20[](2);
         tokens[0] = IERC20(address(tokenA));
         tokens[1] = IERC20(address(tokenB));
@@ -1463,35 +1432,15 @@ contract SettlementAdvancedTest is Test {
         prices[0] = 1 ether;
         prices[1] = 1 ether;
 
-        // First fill: 50 of 100 ether
-        TradeLib.Data[] memory trades1 = new TradeLib.Data[](1);
-        trades1[0] = _createPartialTrade(trader1PrivateKey, 0, 1, 100 ether, 100 ether, 50 ether);
+        TradeLib.Data[] memory trades = new TradeLib.Data[](1);
+        trades[0] = _createPartialTrade(trader1PrivateKey, 0, 1, 100 ether, 100 ether, 50 ether);
 
         (InteractionLib.Data[][3] memory interactions, SettlementTypes.SurplusFeeInfo memory surplusInfo) =
             _defaultParams();
 
         vm.prank(solver);
-        settlement.settle(1, tokens, prices, trades1, interactions, surplusInfo);
-
-        // Re-fund settlement with tokenB for second fill (first fill drained it)
-        tokenB.mint(address(settlement), 50 ether);
-
-        // Second fill: remaining 50 of 100 ether (same order params, same signature)
-        TradeLib.Data[] memory trades2 = new TradeLib.Data[](1);
-        trades2[0] = _createPartialTrade(trader1PrivateKey, 0, 1, 100 ether, 100 ether, 50 ether);
-
-        vm.prank(solver);
-        settlement.settle(2, tokens, prices, trades2, interactions, surplusInfo);
-
-        // Both fills succeeded — order is now fully filled
-        // Verify a third fill would fail
-        tokenB.mint(address(settlement), 50 ether);
-        TradeLib.Data[] memory trades3 = new TradeLib.Data[](1);
-        trades3[0] = _createPartialTrade(trader1PrivateKey, 0, 1, 100 ether, 100 ether, 50 ether);
-
-        vm.prank(solver);
-        vm.expectRevert("order filled");
-        settlement.settle(3, tokens, prices, trades3, interactions, surplusInfo);
+        vm.expectRevert("partial fill not supported");
+        settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
     }
 
     // ============================================================================
@@ -1596,8 +1545,8 @@ contract SettlementAdvancedTest is Test {
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
     }
 
-    /// @notice Test that partial fill with zero executedAmount reverts
-    function test_settle_revertIfZeroExecutedAmount() public {
+    /// @notice Test that partial fill flag with zero executedAmount also reverts
+    function test_settle_revertIfPartialFillZeroExecutedAmount() public {
         IERC20[] memory tokens = new IERC20[](2);
         tokens[0] = IERC20(address(tokenA));
         tokens[1] = IERC20(address(tokenB));
@@ -1613,7 +1562,7 @@ contract SettlementAdvancedTest is Test {
             _defaultParams();
 
         vm.prank(solver);
-        vm.expectRevert("zero executedAmount");
+        vm.expectRevert("partial fill not supported");
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
     }
 
