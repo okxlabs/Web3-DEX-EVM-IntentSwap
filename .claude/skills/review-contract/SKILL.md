@@ -137,7 +137,12 @@ When user provides design.md:
    - Check failure modes are handled
    - Verify recovery mechanisms
 
-6. **Generate logic review report**
+6. **Data flow integrity check**
+   - Verify reference-type fields in loop-populated structs are deep-copied
+   - Check all struct fields are read after construction
+   - Verify assembly memory copy bounds are correct
+
+7. **Generate logic review report**
    - Discrepancies between design and implementation
    - Missing edge case handling
    - State consistency issues
@@ -156,6 +161,9 @@ Use this checklist when performing manual logic review:
 - [ ] Edge cases from design.md are handled
 - [ ] Atomicity guarantees are implemented correctly
 - [ ] Recovery mechanisms exist for failure modes
+- [ ] Reference-type fields in loop-populated structs are deep-copied
+- [ ] All struct fields are read after construction
+- [ ] Assembly memory copies use correct word-count bounds
 
 ---
 
@@ -198,7 +206,7 @@ These can be detected using a **shared vulnerability ruleset** that applies to a
 
 The ruleset is maintained in `references/vulnerability-checklist.md` and covers:
 
-#### Top 20 Universal Vulnerabilities
+#### Top 23 Universal Vulnerabilities
 
 1. **Reentrancy** - CEI pattern violations, external call risks
 2. **Access Control** - Missing modifiers, tx.origin usage
@@ -220,6 +228,9 @@ The ruleset is maintained in `references/vulnerability-checklist.md` and covers:
 18. **Short Address** - Short address attack
 19. **Block Gas Limit** - Operations that might exceed gas limit
 20. **Deprecated Features** - Using deprecated Solidity features
+21. **Memory Reference Aliasing** - Reference-type pointer copy in loops
+22. **Unsafe Assembly Memory Ops** - Incorrect word-count in memory copy
+23. **Dead Struct Fields** - Fields written but never read
 
 Each rule includes:
 - Detection pattern (AST/regex)
