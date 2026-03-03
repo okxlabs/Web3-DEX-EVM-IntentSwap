@@ -1,0 +1,777 @@
+sdk/packages/solver/package.json
+sdk/packages/solver/src/calldata-builder.ts
+sdk/packages/common/src/index.ts
+sdk/packages/solver/src/converters.ts
+sdk/tsconfig.json
+sdk/packages/solver/src/types.ts
+sdk/packages/sdk/tsconfig.json
+sdk/jest.config.js
+sdk/packages/solver/src/index.ts
+sdk/packages/solver/src/constants.ts
+sdk/packages/solver/tsconfig.json
+sdk/packages/solver/src/__tests__/calldata-builder.test.ts
+sdk/packages/sdk/src/index.ts
+sdk/packages/common/src/types.ts
+sdk/packages/sdk/package.json
+sdk/packages/common/src/constants.ts
+---
+{
+  "metadata": {
+    "base_commit_sha": "791d58f241202f2c696e629fb8456c711fa06c86",
+    "prompts": {
+      "1e8a0fc": {
+        "agent_id": {
+          "tool": "claude",
+          "id": "b84bc28d-9d00-4ade-b97e-e9a673ab195d",
+          "model": "claude-opus-4-6"
+        },
+        "human_name": "comcat.li",
+        "human_email": "comcat.li@okg.com",
+        "messages": [
+          {
+            "type": "user",
+            "text": "[Request interrupted by user for tool use]",
+            "timestamp": "2026-03-02T10:07:16.892Z"
+          },
+          {
+            "type": "user",
+            "text": "Implement the following plan:\n\n# Plan: 为 @intentswap/sdk-solver 添加 Custom Price 计算\n\n## Context\n\nSolver 需要为每个 order 计算 `(customPriceSell, customPriceBuy)` 价格对，作为 `clearingPrices[]` 数组的值。当前 `buildSettleCalldata` 只支持从 API 响应直接读取 clearing prices，不支持从执行数据+费用反推计算。\n\n**核心公式**（与合约 Settlement.sol:258-262 行逻辑一致）：\n\n```\nP_s = customPriceSell = clearingPrices[fromTokenIndex]\nP_b = customPriceBuy  = clearingPrices[toTokenIndex]\n```\n\n合约执行流程：\n```\nnetFromForSwap = fromGross - fromTokenFee           // Settlement.sol:258\ntoGross = ceil(netFromForSwap * P_s / P_b)          // Settlement.sol:260 (Math.Rounding.Up)\nuserPayout = toGross - toTokenFee                     // Settlement.sol:275\n```\n\nCustom price 的设计目标：让 `toGross` 恰好等于 `eB + toTokenFee`，`netFromForSwap` 恰好等于 `eS - fromTokenFee`。\n\n因此选择 `P_s = eB + toTokenFee`, `P_b = eS - fromTokenFee`，这样除法恰好整除，无需关心 Rounding.Up。\n\n**单方向约束**：每个 order 只收一个方向的费用：\n- fromToken 收费 → toTokenFee=0 → P_s=eB, P_b=eS-fromTokenFee\n- toToken 收费 → fromTokenFee=0 → P_s=eB+toTokenFee, P_b=eS\n\n---\n\n## 费用计算公式（对齐 FeeLib.sol）\n\n### fromToken 费用（基数 = eS = fromGross）\n```\n// FeeLib.sol:69, FeeLib.sol:101\nfee_i = floor(eS * feePercent_i / COMMISSION_DENOM)   // 每项独立截断\nfromTokenFee = Σ fee_i\n```\n\n### toToken 费用（基数 = toGross = P_s）\ntoGross 和 toTokenFee 存在循环依赖。解法：\n```\ntotalToPercent = Σ all toToken feePercents\ntoGross = floor(eB * COMMISSION_DENOM / (COMMISSION_DENOM - totalToPercent))  // 近似值\n```\n然后逐项计算：\n```\n// FeeLib.sol:118, FeeLib.sol:121\nfee_i = floor(toGross * feePercent_i / COMMISSION_DENOM)\ntoTokenFee = Σ fee_i\n```\n若 `toGross - toTokenFee \u003c eB`，递增 toGross 直到 `toGross - toTokenFee \u003e= eB`。\n\n最终 `P_s = toGross`（不是 `eB + toTokenFee`，因为可能差 ≤(N-1) wei）。\n\n---\n\n## 修改文件\n\n### 1. `sdk/packages/solver/src/converters.ts` — 新增函数\n\n```typescript\n// 新增导入\nimport { COMMISSION_DENOM } from '@intentswap/sdk-common';\n\n// 新增接口\nexport interface CustomPriceResult {\n  customPriceSell: bigint;   // P_s = clearingPrices[fromTokenIndex]\n  customPriceBuy: bigint;    // P_b = clearingPrices[toTokenIndex]\n  fromTokenFee: bigint;      // 总 fromToken 费用（0 if toToken direction）\n  toTokenFee: bigint;        // 总 toToken 费用（0 if fromToken direction）\n}\n\n// 新增函数 1: computeCustomPrices()\n// 从执行金额和费用信息计算单个 order 的 custom price pair\n// 参数: executedSellAmount(eS), executedBuyAmount(eB), commissionInfos, solverFeeInfo\n\n// 新增函数 2: buildClearingPricesFromCustomPrices()\n// 从 per-order custom prices 构建全局 clearingPrices[] 数组\n// 将 P_s 写入 clearingPrices[fromTokenIndex], P_b 写入 clearingPrices[toTokenIndex]\n// 若同一 token 被多个 order 赋予不同价格则抛错\n```\n\n### 2. `sdk/packages/solver/src/calldata-builder.ts` — 扩展选项\n\n```typescript\nexport interface BuildSettleCalldataOptions {\n  interactions?: [...];\n  solutionIndex?: number;\n  // 新增：\n  /** 从执行数据+费用反推 clearing prices（忽略 solution.clearingPrices） */\n  useComputedPrices?: boolean;\n}\n```\n\n在 `buildSettleCalldata()` Step 3 处分支：\n- `useComputedPrices=false`（默认）: 走现有 `convertClearingPrices()` 路径\n- `useComputedPrices=true`: 对每个 order 调用 `computeCustomPrices()`，再调用 `buildClearingPricesFromCustomPrices()` 构建数组\n\n### 3. `sdk/packages/solver/src/index.ts` — 新增导出\n\n导出 `CustomPriceResult`, `computeCustomPrices`, `buildClearingPricesFromCustomPrices`\n\n### 4. `sdk/packages/sdk/src/index.ts` — 新增 re-export\n\n将新导出的类型和函数加入主包 re-export\n\n### 5. `sdk/packages/solver/src/__tests__/calldata-builder.test.ts` — 新增测试\n\n测试用例：\n- `computeCustomPrices` fromToken 方向：验证 P_s=eB, P_b=eS-fee\n- `computeCustomPrices` toToken 方向：验证 P_b=eS, P_s=toGross\n- `computeCustomPrices` 无费用：验证 P_s=eB, P_b=eS\n- `computeCustomPrices` 混合方向 → throw\n- `buildClearingPricesFromCustomPrices` 正常 case\n- `buildClearingPricesFromCustomPrices` token 冲突 → throw\n- `buildSettleCalldata` with `useComputedPrices: true`：验证 calldata 可解码\n\n---\n\n## 验证方案\n\n1. `pnpm build` — 编译通过\n2. `pnpm test --testPathPattern packages/solver` — 新增测试全部通过\n3. `pnpm typecheck` — 类型检查通过\n\n\nIf you need specific details from before exiting plan mode (like exact code snippets, error messages, or content you generated), read the full transcript at: /Users/comcatli/.claude/projects/-Users-comcatli-Downloads-Web3-DEX-EVM-IntentSwap/4764651f-0d49-4754-ba0a-f20fefd7ee56.jsonl",
+            "timestamp": "2026-03-02T10:07:16.886Z"
+          },
+          {
+            "type": "assistant",
+            "text": "\n\n我来实现这个计划。首先，让我了解现有代码结构。",
+            "timestamp": "2026-03-02T10:07:21.726Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Task",
+            "input": {
+              "description": "Explore solver package structure",
+              "prompt": "Explore the sdk/packages/solver/ directory structure and read all source files to understand the existing code. Also read:\n1. sdk/packages/solver/src/converters.ts\n2. sdk/packages/solver/src/calldata-builder.ts\n3. sdk/packages/solver/src/index.ts\n4. sdk/packages/sdk/src/index.ts\n5. sdk/packages/common/src/constants.ts\n6. sdk/packages/common/src/types.ts\n\nReturn the full content of each file.",
+              "subagent_type": "Explore"
+            },
+            "timestamp": "2026-03-02T10:07:24.473Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Grep",
+            "input": {
+              "output_mode": "content",
+              "path": "sdk/packages/common",
+              "pattern": "COMMISSION_DENOM"
+            },
+            "timestamp": "2026-03-02T10:07:25.410Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Grep",
+            "input": {
+              "output_mode": "files_with_matches",
+              "path": "sdk/packages",
+              "pattern": "CommissionInfo|commissionInfos|solverFee"
+            },
+            "timestamp": "2026-03-02T10:07:26.201Z"
+          },
+          {
+            "type": "assistant",
+            "text": "现在让我读取关键文件的具体内容：",
+            "timestamp": "2026-03-02T10:07:58.539Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/solver/src/converters.ts"
+            },
+            "timestamp": "2026-03-02T10:07:59.463Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/solver/src/calldata-builder.ts"
+            },
+            "timestamp": "2026-03-02T10:07:59.858Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/solver/src/index.ts"
+            },
+            "timestamp": "2026-03-02T10:08:00.296Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/sdk/src/index.ts"
+            },
+            "timestamp": "2026-03-02T10:08:00.763Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/solver/src/types.ts"
+            },
+            "timestamp": "2026-03-02T10:08:01.637Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/common/src/types.ts"
+            },
+            "timestamp": "2026-03-02T10:08:02.248Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/common/src/constants.ts"
+            },
+            "timestamp": "2026-03-02T10:08:02.263Z"
+          },
+          {
+            "type": "assistant",
+            "text": "现在读取现有测试文件和 FeeLib.sol 了解费用逻辑：",
+            "timestamp": "2026-03-02T10:08:05.967Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/solver/src/__tests__/calldata-builder.test.ts"
+            },
+            "timestamp": "2026-03-02T10:08:07.499Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/solver/src/constants.ts"
+            },
+            "timestamp": "2026-03-02T10:08:08.551Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/common/src/index.ts"
+            },
+            "timestamp": "2026-03-02T10:08:08.891Z"
+          },
+          {
+            "type": "assistant",
+            "text": "现在我对所有文件有了完整理解。让我创建任务列表并开始实现。",
+            "timestamp": "2026-03-02T10:08:12.691Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "TaskCreate",
+            "input": {
+              "activeForm": "Implementing custom price computation functions",
+              "description": "Add CustomPriceResult interface, computeCustomPrices() and buildClearingPricesFromCustomPrices() functions to sdk/packages/solver/src/converters.ts",
+              "subject": "Add computeCustomPrices and buildClearingPricesFromCustomPrices to converters.ts"
+            },
+            "timestamp": "2026-03-02T10:08:14.922Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "TaskCreate",
+            "input": {
+              "activeForm": "Extending calldata builder options",
+              "description": "Add useComputedPrices option to calldata-builder.ts and implement the branch logic in buildSettleCalldata()",
+              "subject": "Extend BuildSettleCalldataOptions with useComputedPrices"
+            },
+            "timestamp": "2026-03-02T10:08:16.725Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "TaskCreate",
+            "input": {
+              "activeForm": "Updating package exports",
+              "description": "Export new types and functions from solver/src/index.ts and sdk/src/index.ts",
+              "subject": "Update index.ts exports in solver and sdk packages"
+            },
+            "timestamp": "2026-03-02T10:08:18.018Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "TaskCreate",
+            "input": {
+              "activeForm": "Writing custom price tests",
+              "description": "Add tests for computeCustomPrices (fromToken, toToken, no fees, mixed direction throw), buildClearingPricesFromCustomPrices (normal + conflict throw), and buildSettleCalldata with useComputedPrices",
+              "subject": "Add unit tests for custom price computation"
+            },
+            "timestamp": "2026-03-02T10:08:19.861Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "TaskCreate",
+            "input": {
+              "activeForm": "Building and running tests",
+              "description": "Run pnpm build, pnpm test --testPathPattern packages/solver, and pnpm typecheck",
+              "subject": "Build and test to verify everything passes"
+            },
+            "timestamp": "2026-03-02T10:08:20.908Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "TaskUpdate",
+            "input": {
+              "status": "in_progress",
+              "taskId": "1"
+            },
+            "timestamp": "2026-03-02T10:08:24.184Z"
+          },
+          {
+            "type": "assistant",
+            "text": "开始实现第一步：在 `converters.ts` 中添加 `computeCustomPrices` 和 `buildClearingPricesFromCustomPrices` 函数。",
+            "timestamp": "2026-03-02T10:08:27.630Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Edit",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/solver/src/converters.ts",
+              "new_string": "import type { CommissionInfo, SolverFeeInfo, SurplusFeeInfo, Trade } from '@intentswap/sdk-common';\nimport { CommissionFlags as CommonCommissionFlags, COMMISSION_DENOM, encodeTradeFlags, OrderKind } from '@intentswap/sdk-common';\nimport type {",
+              "old_string": "import type { CommissionInfo, SolverFeeInfo, SurplusFeeInfo, Trade } from '@intentswap/sdk-common';\nimport { encodeTradeFlags, OrderKind } from '@intentswap/sdk-common';\nimport type {",
+              "replace_all": false
+            },
+            "timestamp": "2026-03-02T10:08:30.711Z"
+          }
+        ],
+        "total_additions": 737,
+        "total_deletions": 0,
+        "accepted_lines": 737,
+        "overriden_lines": 0
+      },
+      "982ce43": {
+        "agent_id": {
+          "tool": "claude",
+          "id": "4764651f-0d49-4754-ba0a-f20fefd7ee56",
+          "model": "claude-opus-4-6"
+        },
+        "human_name": "comcat.li",
+        "human_email": "comcat.li@okg.com",
+        "messages": [
+          {
+            "type": "user",
+            "text": "[Request interrupted by user for tool use]",
+            "timestamp": "2026-03-02T08:43:12.011Z"
+          },
+          {
+            "type": "user",
+            "text": "Implement the following plan:\n\n# Plan: 新建 @intentswap/sdk-solver — 从 /solve 响应组装 settle calldata\n\n## Context\n\n当前 SDK 缺少将 Solver API `/solve` 的请求/响应 JSON 转换为链上 `Settlement.settle()` calldata 的能力。Solver 接入方需要手动完成 API JSON → on-chain struct 的转换（如 clearing price 精度转换、CommissionInfo flag 位打包、Trade struct 组装等），既繁琐又易出错。\n\n**目标**：新建 `@intentswap/sdk-solver` 包，提供 `buildSettleCalldata(solveRequest, solveResponse)` 核心函数，自动完成所有格式转换并输出可直接发送到链上的 calldata。\n\n---\n\n## 核心转换逻辑\n\n### settle() 函数签名 (from ABI)\n```\nsettle(uint256 settleId, IERC20[] tokens, uint256[] clearingPrices, TradeLib.Data[] trades, InteractionLib.Data[][3] interactions, SettlementTypes.SurplusFeeInfo surplusFeeInfo)\n```\n\n### 转换映射\n| settle 参数 | 数据来源 | 转换 |\n|---|---|---|\n| `settleId` | `request.auctionId` | string → bigint |\n| `tokens` | 收集 request.orders 中所有去重的 token 地址 | 构建有序数组 |\n| `clearingPrices` | `response.solutions[0].clearingPrices` | decimal string → uint256 (统一精度缩放) |\n| `trades[]` | request.orders + response.solutions[0].orders 合并 | 详见下方 |\n| `interactions` | 外部传入或默认 `[[], [], []]` | — |\n| `surplusFeeInfo` | response.solutions[0].orders[0].surplusFeeInfo | API format → on-chain struct |\n\n### Trade 构建 (per order)\n| Trade 字段 | 来源 | 转换 |\n|---|---|---|\n| `fromTokenAddressIndex` | request order.fromTokenAddress | tokens 数组索引查找 |\n| `toTokenAddressIndex` | request order.toTokenAddress | tokens 数组索引查找 |\n| `owner` | request order.owner | 直接映射 |\n| `receiver` | request order.receiver (若等于 owner 则用 address(0)) | 条件映射 |\n| `fromTokenAmount` | request order.fromTokenAmount | string → bigint |\n| `toTokenAmount` | request order.toTokenAmount | string → bigint |\n| `validTo` | request order.validTo | 直接映射 (unix seconds) |\n| `appData` / `appDataHash` | request order.appDataHash | 直接映射 bytes32 |\n| `flags` | swapMode + partiallyFillable + signingScheme | 已有 `encodeTradeFlags()` |\n| `executedAmount` | response order.executedFromTokenAmount (exactIn) 或 executedToTokenAmount (exactOut) | string → bigint |\n| `commissionInfos[]` | response order.commissionInfos | **flag 位打包** |\n| `signature` | request order.signature | 直接映射 |\n| `solverFeeInfo` | response order.solverFeeInfo | **flag 位打包** |\n\n### CommissionInfo flag 打包规则\nAPI 格式: `{ feeDirection: boolean, toB: boolean, commissionType: string }`\nOn-chain 格式: `{ feePercent: uint256, referrerWalletAddress: address, flag: uint256 }`\n\n```\nflag = 0\nif feeDirection == true:  flag |= (1 \u003c\u003c 255)  // FROM_TOKEN_COMMISSION\nif feeDirection == false: flag |= (1 \u003c\u003c 254)  // TO_TOKEN_COMMISSION\nif toB == true:           flag |= (1 \u003c\u003c 253)  // IS_TO_B\nif commissionType == \"okx\":    flag |= (1 \u003c\u003c 248)  // LABEL_OKX\nif commissionType == \"parent\": flag |= (1 \u003c\u003c 247)  // LABEL_PARENT\nif commissionType == \"child\":  flag |= (1 \u003c\u003c 246)  // LABEL_CHILD\n```\n\n### SolverFeeInfo flag 打包规则\nAPI 格式: `{ feeDirection: boolean, solverAddress: string, feePercent: string, feeAmount: string }`\nOn-chain 格式: `{ feePercent: uint256, solverAddr: address, flag: uint256 }`\n\n```\nflag = 0\nif feeDirection == true:  flag |= (1 \u003c\u003c 255)  // FROM_TOKEN\nif feeDirection == false: flag |= (1 \u003c\u003c 254)  // TO_TOKEN\n```\n\n### Clearing Price decimal → uint256 转换\nAPI 返回 decimal string (如 `\"1\"`, `\"0.000000001939...\"`), on-chain 需要 `uint256[]`。\n\n算法:\n1. 遍历所有 price 值，找到最大小数位数 `maxDecimals`\n2. 所有 price 乘以 `10^maxDecimals` 得到整数\n3. 按 tokens 数组顺序排列\n\n---\n\n## 文件结构\n\n```\nsdk/packages/solver/\n├── src/\n│   ├── index.ts              # 包导出入口\n│   ├── types.ts              # Solver API 的 TypeScript 类型 (request/response)\n│   ├── constants.ts          # CommissionType label bits 等常量\n│   ├── converters.ts         # API format → on-chain format 转换函数\n│   ├── calldata-builder.ts   # buildSettleCalldata() 核心函数\n│   └── __tests__/\n│       └── calldata-builder.test.ts  # 用提供的 JSON 示例做单测\n├── package.json\n└── tsconfig.json\n```\n\n## 各文件职责\n\n### 1. `types.ts` — Solver API 类型\n定义与 `/solve` endpoint 对应的 TypeScript 接口:\n- `SolveRequest` (请求)\n- `SolveResponse` (响应)\n- `SolveRequestOrder`, `SolveResponseOrder`\n- `ApiCommissionInfo` (API 格式的 commission, 含 feeDirection/toB/commissionType)\n- `ApiSolverFeeInfo` (API 格式)\n- `ApiSurplusFeeInfo` (API 格式)\n- `ApiTokenInfo`, `Solution`, `ClearingPrices`\n\n### 2. `constants.ts` — 标签位常量\n```typescript\nexport const LABEL_OKX = 1n \u003c\u003c 248n;\nexport const LABEL_PARENT = 1n \u003c\u003c 247n;\nexport const LABEL_CHILD = 1n \u003c\u003c 246n;\n```\n复用 `@intentswap/sdk-common` 的 `CommissionFlags`\n\n### 3. `converters.ts` — 格式转换\n- `packCommissionFlag(feeDirection, toB, commissionType)` → bigint\n- `convertApiCommissionInfo(apiInfo)` → CommissionInfo (on-chain)\n- `convertApiSolverFeeInfo(apiInfo)` → SolverFeeInfo (on-chain)\n- `convertApiSurplusFeeInfo(apiInfo)` → SurplusFeeInfo (on-chain)\n- `convertClearingPrices(apiPrices, tokenAddresses)` → bigint[]\n- `buildTradeFromSolveOrders(reqOrder, resOrder, tokenIndexMap, signingScheme)` → Trade (on-chain)\n\n### 4. `calldata-builder.ts` — 核心组装\n```typescript\nexport interface BuildSettleCalldataOptions {\n  /** External interactions [pre, swap, post], defaults to [[], [], []] */\n  interactions?: [Interaction[], Interaction[], Interaction[]];\n  /** Solution index to use, defaults to 0 */\n  solutionIndex?: number;\n}\n\nexport function buildSettleCalldata(\n  request: SolveRequest,\n  response: SolveResponse,\n  options?: BuildSettleCalldataOptions\n): string  // hex-encoded calldata\n```\n\n内部流程:\n1. 从 response 选取 solution (默认 index 0)\n2. 收集所有 token 地址 → `tokens[]`\n3. 转换 clearing prices → `clearingPrices[]` (uint256)\n4. 逐 order 构建 `Trade[]` (合并 request + response 数据)\n5. 取 surplusFeeInfo\n6. 使用 ethers.Interface.encodeFunctionData('settle', ...) 编码\n7. 返回 hex calldata\n\n### 5. `__tests__/calldata-builder.test.ts` — 单元测试\n使用用户提供的 request/response JSON 作为测试数据，验证:\n- 正确的 token 数组构建\n- CommissionInfo flag 打包正确\n- Clearing price 转换正确\n- Calldata 可被 ABI 解码还原\n\n---\n\n## 需修改的现有文件\n\n| 文件 | 修改内容 |\n|---|---|\n| `sdk/tsconfig.json` (根) | `paths` 新增 `\"@intentswap/sdk-solver\"` 映射 |\n| `sdk/jest.config.js` | `moduleNameMapper` 新增 solver 包映射 |\n| `sdk/packages/sdk/package.json` | `dependencies` 新增 `\"@intentswap/sdk-solver\": \"workspace:*\"` |\n| `sdk/packages/sdk/src/index.ts` | 新增 re-export solver 包的类型和函数 |\n| `sdk/packages/sdk/tsconfig.json` | `references` 新增 solver 包 |\n| `sdk/packages/common/src/types.ts` | 新增 `OrderKind.EXACT_OUT = 'exactOut'` 枚举值 |\n| `sdk/packages/common/src/constants.ts` | 新增 `LABEL_OKX`, `LABEL_PARENT`, `LABEL_CHILD` 常量 |\n| `sdk/packages/common/src/index.ts` | 导出新增的常量 |\n\n---\n\n## 依赖关系\n```\n@intentswap/sdk-solver\n├── @intentswap/sdk-common  (types, constants, utils)\n├── @intentswap/sdk-contracts (Settlement ABI)\n└── ethers ^5.7.0 (peerDep, for ABI encoding)\n```\n\n---\n\n## 验证方案\n\n1. `pnpm install` — 确认 workspace 依赖解析\n2. `pnpm build` — 确认编译通过\n3. `pnpm test` — 运行单元测试，验证:\n   - 用户提供的 JSON 示例能正确生成 calldata\n   - Calldata 可被 ethers ABI decoder 解码回原始参数\n   - CommissionInfo flag 打包 = 预期值\n   - Clearing price 转换精度正确\n4. `pnpm typecheck` — TypeScript 类型检查通过\n\n\nIf you need specific details from before exiting plan mode (like exact code snippets, error messages, or content you generated), read the full transcript at: /Users/comcatli/.claude/projects/-Users-comcatli-Downloads-Web3-DEX-EVM-IntentSwap/f6a71f15-442c-48f2-be36-b18ed93c7bf8.jsonl",
+            "timestamp": "2026-03-02T08:43:11.998Z"
+          },
+          {
+            "type": "assistant",
+            "text": "\n\n我将开始实施这个计划，首先需要了解现有代码库的结构和关键文件内容。",
+            "timestamp": "2026-03-02T08:43:16.234Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Task",
+            "input": {
+              "description": "探索SDK代码库结构",
+              "prompt": "探索 /Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk 目录结构，特别关注：\n1. packages/ 下有哪些包，每个包的 package.json、tsconfig.json 结构\n2. packages/common/src/ 下的 types.ts, constants.ts, index.ts 内容\n3. packages/contracts/src/ 下的 ABI 文件和导出\n4. packages/sdk/package.json, src/index.ts, tsconfig.json\n5. 根目录的 tsconfig.json, jest.config.js, pnpm-workspace.yaml\n6. packages/order-signing/ 下是否有 encodeTradeFlags 相关的函数\n7. 查看 Settlement ABI 中 settle 函数的完整签名\n\n请尽量全面地列出文件内容，我需要这些信息来创建新的 sdk-solver 包。",
+              "subagent_type": "Explore"
+            },
+            "timestamp": "2026-03-02T08:43:21.082Z"
+          },
+          {
+            "type": "assistant",
+            "text": "现在让我读取一些关键文件的精确内容，以确保实现时的准确性。",
+            "timestamp": "2026-03-02T08:45:06.164Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/common/src/types.ts"
+            },
+            "timestamp": "2026-03-02T08:45:06.726Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/common/src/constants.ts"
+            },
+            "timestamp": "2026-03-02T08:45:07.341Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/common/src/index.ts"
+            },
+            "timestamp": "2026-03-02T08:45:07.831Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/common/src/utils.ts"
+            },
+            "timestamp": "2026-03-02T08:45:08.270Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/tsconfig.json"
+            },
+            "timestamp": "2026-03-02T08:45:08.786Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/jest.config.js"
+            },
+            "timestamp": "2026-03-02T08:45:09.306Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/sdk/package.json"
+            },
+            "timestamp": "2026-03-02T08:45:13.223Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/sdk/src/index.ts"
+            },
+            "timestamp": "2026-03-02T08:45:13.683Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/sdk/tsconfig.json"
+            },
+            "timestamp": "2026-03-02T08:45:14.592Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/contracts/src/index.ts"
+            },
+            "timestamp": "2026-03-02T08:45:15.027Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/common/package.json"
+            },
+            "timestamp": "2026-03-02T08:45:15.490Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/common/tsconfig.json"
+            },
+            "timestamp": "2026-03-02T08:45:15.869Z"
+          },
+          {
+            "type": "assistant",
+            "text": "现在让我再读一下 contracts 包的 ABI 和 tsconfig.json：",
+            "timestamp": "2026-03-02T08:45:18.665Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/contracts/package.json"
+            },
+            "timestamp": "2026-03-02T08:45:19.246Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/contracts/tsconfig.json"
+            },
+            "timestamp": "2026-03-02T08:45:19.691Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/contracts/src/abis/Settlement.abi.json"
+            },
+            "timestamp": "2026-03-02T08:45:20.470Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Glob",
+            "input": {
+              "path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap",
+              "pattern": "sdk/packages/contracts/src/abis/**"
+            },
+            "timestamp": "2026-03-02T08:45:21.380Z"
+          },
+          {
+            "type": "assistant",
+            "text": "现在让我读一下 Settlement.ts ABI 导出和 tsconfig.jest.json：",
+            "timestamp": "2026-03-02T08:45:26.276Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/contracts/src/abis/Settlement.ts"
+            },
+            "timestamp": "2026-03-02T08:45:26.758Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/contracts/src/abis/index.ts"
+            },
+            "timestamp": "2026-03-02T08:45:27.155Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Glob",
+            "input": {
+              "path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap",
+              "pattern": "sdk/tsconfig.jest.json"
+            },
+            "timestamp": "2026-03-02T08:45:27.822Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/tsconfig.jest.json"
+            },
+            "timestamp": "2026-03-02T08:45:31.849Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/trading/package.json"
+            },
+            "timestamp": "2026-03-02T08:45:32.227Z"
+          },
+          {
+            "type": "assistant",
+            "text": "我已经掌握了所有必要信息。现在开始创建任务列表并逐步实施。",
+            "timestamp": "2026-03-02T08:45:35.407Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "TaskCreate",
+            "input": {
+              "activeForm": "Adding label constants to sdk-common",
+              "description": "Add LABEL_OKX, LABEL_PARENT, LABEL_CHILD constants and OrderKind.EXACT_OUT to sdk-common package",
+              "subject": "Add label constants to sdk-common"
+            },
+            "timestamp": "2026-03-02T08:45:37.301Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "TaskCreate",
+            "input": {
+              "activeForm": "Creating solver package structure",
+              "description": "Create sdk/packages/solver/ directory with package.json, tsconfig.json",
+              "subject": "Create solver package structure and config files"
+            },
+            "timestamp": "2026-03-02T08:45:38.417Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "TaskCreate",
+            "input": {
+              "activeForm": "Implementing Solver API types",
+              "description": "Define SolveRequest, SolveResponse, and all related API type interfaces",
+              "subject": "Implement types.ts for Solver API types"
+            },
+            "timestamp": "2026-03-02T08:45:39.876Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "TaskCreate",
+            "input": {
+              "activeForm": "Implementing solver constants",
+              "description": "Define label bit constants and commission type mapping",
+              "subject": "Implement constants.ts for solver package"
+            },
+            "timestamp": "2026-03-02T08:45:40.858Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "TaskCreate",
+            "input": {
+              "activeForm": "Implementing format converters",
+              "description": "Implement packCommissionFlag, convertApiCommissionInfo, convertApiSolverFeeInfo, convertApiSurplusFeeInfo, convertClearingPrices, buildTradeFromSolveOrders",
+              "subject": "Implement converters.ts for API-to-onchain format conversion"
+            },
+            "timestamp": "2026-03-02T08:45:43.245Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "TaskCreate",
+            "input": {
+              "activeForm": "Implementing calldata builder",
+              "description": "Implement buildSettleCalldata() that assembles all parameters and encodes with ethers.Interface",
+              "subject": "Implement calldata-builder.ts core function"
+            },
+            "timestamp": "2026-03-02T08:45:44.860Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "TaskCreate",
+            "input": {
+              "activeForm": "Creating export entry",
+              "description": "Export all public API from solver package",
+              "subject": "Create index.ts export entry"
+            },
+            "timestamp": "2026-03-02T08:45:45.868Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "TaskCreate",
+            "input": {
+              "activeForm": "Writing unit tests",
+              "description": "Create __tests__/calldata-builder.test.ts with comprehensive tests for all conversion functions",
+              "subject": "Write unit tests for calldata builder"
+            },
+            "timestamp": "2026-03-02T08:45:46.806Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "TaskCreate",
+            "input": {
+              "activeForm": "Updating existing files",
+              "description": "Update root tsconfig.json, jest.config.js, sdk/package.json, sdk/src/index.ts, sdk/tsconfig.json",
+              "subject": "Update existing files for solver integration"
+            },
+            "timestamp": "2026-03-02T08:45:48.027Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "TaskCreate",
+            "input": {
+              "activeForm": "Running build and test verification",
+              "description": "Run pnpm install, pnpm build, pnpm test to verify everything works",
+              "subject": "Build and test verification"
+            },
+            "timestamp": "2026-03-02T08:45:49.084Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "TaskUpdate",
+            "input": {
+              "status": "in_progress",
+              "taskId": "1"
+            },
+            "timestamp": "2026-03-02T08:45:51.982Z"
+          },
+          {
+            "type": "assistant",
+            "text": "### Task 1: 添加 label 常量到 sdk-common",
+            "timestamp": "2026-03-02T08:45:54.879Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Edit",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/common/src/types.ts",
+              "new_string": "/**\n * Swap mode\n */\nexport enum OrderKind {\n  EXACT_IN = 'exactIn',\n  EXACT_OUT = 'exactOut',\n}",
+              "old_string": "/**\n * Swap mode - exactIn only\n */\nexport enum OrderKind {\n  EXACT_IN = 'exactIn',\n}",
+              "replace_all": false
+            },
+            "timestamp": "2026-03-02T08:45:56.726Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Edit",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/common/src/constants.ts",
+              "new_string": "/**\n * Zero bytes32 value\n */\nexport const ZERO_BYTES32 = '0x0000000000000000000000000000000000000000000000000000000000000000';\n\n/**\n * Commission label bit flags for identifying commission type\n */\n/** Bit 248: OKX commission label */\nexport const LABEL_OKX = 1n \u003c\u003c 248n;\n/** Bit 247: Parent commission label */\nexport const LABEL_PARENT = 1n \u003c\u003c 247n;\n/** Bit 246: Child commission label */\nexport const LABEL_CHILD = 1n \u003c\u003c 246n;",
+              "old_string": "/**\n * Zero bytes32 value\n */\nexport const ZERO_BYTES32 = '0x0000000000000000000000000000000000000000000000000000000000000000';",
+              "replace_all": false
+            },
+            "timestamp": "2026-03-02T08:45:59.931Z"
+          },
+          {
+            "type": "tool_use",
+            "name": "Edit",
+            "input": {
+              "file_path": "/Users/comcatli/Downloads/Web3-DEX-EVM-IntentSwap/sdk/packages/common/src/index.ts",
+              "new_string": "export {\n  COMMISSION_DENOM,\n  COMMISSION_MAX_TOTAL_PERCENT,\n  SURPLUS_MAX_FEE_PERCENT,\n  MAX_COMMISSION_ENTRIES,\n  BUY_ETH_ADDRESS,\n  RECEIVER_SAME_AS_OWNER,\n  ORDER_UID_LENGTH,\n  ECDSA_SIGNATURE_LENGTH,\n  EIP712_DOMAIN,\n  ORDER_TYPE_HASH,\n  COMMISSION_INFO_TYPE_HASH,\n  BalanceMode,\n  DEFAULT_ORDER_VALIDITY,\n  ZERO_BYTES32,\n  LABEL_OKX,\n  LABEL_PARENT,\n  LABEL_CHILD,\n} from './constants';",
+              "old_string": "export {\n  COMMISSION_DENOM,\n  COMMISSION_MAX_TOTAL_PERCENT,\n  SURPLUS_MAX_FEE_PERCENT,\n  MAX_COMMISSION_ENTRIES,\n  BUY_ETH_ADDRESS,\n  RECEIVER_SAME_AS_OWNER,\n  ORDER_UID_LENGTH,\n  ECDSA_SIGNATURE_LENGTH,\n  EIP712_DOMAIN,\n  ORDER_TYPE_HASH,\n  COMMISSION_INFO_TYPE_HASH,\n  BalanceMode,\n  DEFAULT_ORDER_VALIDITY,\n  ZERO_BYTES32,\n} from './constants';",
+              "replace_all": false
+            },
+            "timestamp": "2026-03-02T08:46:04.261Z"
+          }
+        ],
+        "total_additions": 1493,
+        "total_deletions": 1,
+        "accepted_lines": 1493,
+        "overriden_lines": 0
+      }
+    }
+  },
+  "agent_line_stats": {
+    "sdk/jest.config.js": {
+      "claude::claude-opus-4-6": {
+        "file_path": "sdk/jest.config.js",
+        "agent_type": "claude::claude-opus-4-6",
+        "additions": 1,
+        "deletions": 0,
+        "ai_accepted": 0
+      }
+    },
+    "sdk/packages/common/src/constants.ts": {
+      "claude::claude-opus-4-6": {
+        "file_path": "sdk/packages/common/src/constants.ts",
+        "agent_type": "claude::claude-opus-4-6",
+        "additions": 10,
+        "deletions": 0,
+        "ai_accepted": 0
+      }
+    },
+    "sdk/packages/common/src/index.ts": {
+      "claude::claude-opus-4-6": {
+        "file_path": "sdk/packages/common/src/index.ts",
+        "agent_type": "claude::claude-opus-4-6",
+        "additions": 3,
+        "deletions": 0,
+        "ai_accepted": 0
+      }
+    },
+    "sdk/packages/common/src/types.ts": {
+      "claude::claude-opus-4-6": {
+        "file_path": "sdk/packages/common/src/types.ts",
+        "agent_type": "claude::claude-opus-4-6",
+        "additions": 1,
+        "deletions": 1,
+        "ai_accepted": 0
+      }
+    },
+    "sdk/packages/sdk/package.json": {
+      "claude::claude-opus-4-6": {
+        "file_path": "sdk/packages/sdk/package.json",
+        "agent_type": "claude::claude-opus-4-6",
+        "additions": 1,
+        "deletions": 0,
+        "ai_accepted": 0
+      }
+    },
+    "sdk/packages/sdk/src/index.ts": {
+      "claude::claude-opus-4-6": {
+        "file_path": "sdk/packages/sdk/src/index.ts",
+        "agent_type": "claude::claude-opus-4-6",
+        "additions": 4,
+        "deletions": 0,
+        "ai_accepted": 0
+      }
+    },
+    "sdk/packages/sdk/tsconfig.json": {
+      "claude::claude-opus-4-6": {
+        "file_path": "sdk/packages/sdk/tsconfig.json",
+        "agent_type": "claude::claude-opus-4-6",
+        "additions": 1,
+        "deletions": 0,
+        "ai_accepted": 0
+      }
+    },
+    "sdk/packages/solver/package.json": {
+      "claude::claude-opus-4-6": {
+        "file_path": "sdk/packages/solver/package.json",
+        "agent_type": "claude::claude-opus-4-6",
+        "additions": 35,
+        "deletions": 0,
+        "ai_accepted": 0
+      }
+    },
+    "sdk/packages/solver/src/__tests__/calldata-builder.test.ts": {
+      "claude::claude-opus-4-6": {
+        "file_path": "sdk/packages/solver/src/__tests__/calldata-builder.test.ts",
+        "agent_type": "claude::claude-opus-4-6",
+        "additions": 467,
+        "deletions": 0,
+        "ai_accepted": 0
+      }
+    },
+    "sdk/packages/solver/src/calldata-builder.ts": {
+      "claude::claude-opus-4-6": {
+        "file_path": "sdk/packages/solver/src/calldata-builder.ts",
+        "agent_type": "claude::claude-opus-4-6",
+        "additions": 34,
+        "deletions": 1,
+        "ai_accepted": 0
+      }
+    },
+    "sdk/packages/solver/src/constants.ts": {
+      "claude::claude-opus-4-6": {
+        "file_path": "sdk/packages/solver/src/constants.ts",
+        "agent_type": "claude::claude-opus-4-6",
+        "additions": 48,
+        "deletions": 0,
+        "ai_accepted": 0
+      }
+    },
+    "sdk/packages/solver/src/converters.ts": {
+      "claude::claude-opus-4-6": {
+        "file_path": "sdk/packages/solver/src/converters.ts",
+        "agent_type": "claude::claude-opus-4-6",
+        "additions": 229,
+        "deletions": 0,
+        "ai_accepted": 0
+      }
+    },
+    "sdk/packages/solver/src/index.ts": {
+      "claude::claude-opus-4-6": {
+        "file_path": "sdk/packages/solver/src/index.ts",
+        "agent_type": "claude::claude-opus-4-6",
+        "additions": 4,
+        "deletions": 0,
+        "ai_accepted": 0
+      }
+    },
+    "sdk/packages/solver/src/types.ts": {
+      "claude::claude-opus-4-6": {
+        "file_path": "sdk/packages/solver/src/types.ts",
+        "agent_type": "claude::claude-opus-4-6",
+        "additions": 138,
+        "deletions": 0,
+        "ai_accepted": 0
+      }
+    },
+    "sdk/packages/solver/tsconfig.json": {
+      "claude::claude-opus-4-6": {
+        "file_path": "sdk/packages/solver/tsconfig.json",
+        "agent_type": "claude::claude-opus-4-6",
+        "additions": 14,
+        "deletions": 0,
+        "ai_accepted": 0
+      }
+    },
+    "sdk/tsconfig.json": {
+      "claude::claude-opus-4-6": {
+        "file_path": "sdk/tsconfig.json",
+        "agent_type": "claude::claude-opus-4-6",
+        "additions": 1,
+        "deletions": 0,
+        "ai_accepted": 0
+      }
+    }
+  }
+}
