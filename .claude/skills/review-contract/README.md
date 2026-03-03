@@ -16,7 +16,7 @@ All core components have been implemented:
 - ✅ run_slither.py (Slither integration)
 - ✅ check_patterns.py (Top 10 vulnerability patterns)
 - ✅ generate_report.py (Markdown/JSON report generator)
-- ✅ vulnerability-checklist.md (Top 20 vulnerability reference)
+- ✅ vulnerability-checklist.md (Top 27 vulnerability reference)
 - ✅ defi-vulnerabilities.md (DeFi-specific patterns)
 - ✅ design-template.md (design.md template for users)
 - ✅ report-template.md (audit report template)
@@ -73,7 +73,7 @@ review-contract/
 │   ├── check_patterns.py             # Pattern-based vulnerability detection
 │   └── generate_report.py            # Report generator
 ├── references/
-│   ├── vulnerability-checklist.md    # Top 20 vulnerabilities (Security Review)
+│   ├── vulnerability-checklist.md    # Top 27 vulnerabilities (Security Review)
 │   ├── defi-vulnerabilities.md       # DeFi-specific patterns
 │   ├── design-template.md            # Template for creating design.md
 │   └── project-specific/             # Project-specific audit templates
@@ -145,7 +145,7 @@ Tested on Settlement.sol from this project:
 
 ### Phase 2 - Enhanced Version
 - [ ] Aderyn integration
-- [ ] Complete Top 20 pattern checks
+- [ ] Complete Top 27 pattern checks
 - [ ] JSON output for CI/CD
 - [ ] Foundry fuzz test integration
 

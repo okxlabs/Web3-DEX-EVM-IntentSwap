@@ -137,7 +137,22 @@ When user provides design.md:
    - Check failure modes are handled
    - Verify recovery mechanisms
 
-6. **Generate logic review report**
+6. **Data flow integrity check**
+   - Verify reference-type fields in loop-populated structs are deep-copied
+   - Check all struct fields are read after construction
+   - Verify assembly memory copy bounds are correct
+
+7. **Composability check**
+   - Verify assumptions about external contract behavior
+   - Check callback/hook handling from token standards
+   - Validate flash loan resistance for state-dependent logic
+
+8. **Liveness check**
+   - Verify every reachable state has a valid exit path
+   - Check batch operations handle individual failures gracefully
+   - Validate governance parameters allow future updates
+
+9. **Generate logic review report**
    - Discrepancies between design and implementation
    - Missing edge case handling
    - State consistency issues
@@ -156,6 +171,13 @@ Use this checklist when performing manual logic review:
 - [ ] Edge cases from design.md are handled
 - [ ] Atomicity guarantees are implemented correctly
 - [ ] Recovery mechanisms exist for failure modes
+- [ ] Reference-type fields in loop-populated structs are deep-copied
+- [ ] All struct fields are read after construction
+- [ ] Assembly memory copies use correct word-count bounds
+- [ ] External contract behavior assumptions are documented and validated
+- [ ] No reachable state permanently locks funds or blocks progress
+- [ ] abi.encodePacked not used with multiple dynamic types for hashing
+- [ ] Contract compiles and behaves correctly on target chain/EVM version
 
 ---
 
@@ -182,7 +204,7 @@ These can be detected using a **shared vulnerability ruleset** that applies to a
    ```bash
    python scripts/check_patterns.py <target>
    ```
-   Checks Top 20 vulnerability patterns from the shared ruleset
+   Checks Top 27 vulnerability patterns from the shared ruleset
 
 3. **Manual verification**
    - Apply checklist from `references/vulnerability-checklist.md`
@@ -198,7 +220,7 @@ These can be detected using a **shared vulnerability ruleset** that applies to a
 
 The ruleset is maintained in `references/vulnerability-checklist.md` and covers:
 
-#### Top 20 Universal Vulnerabilities
+#### Top 27 Universal Vulnerabilities
 
 1. **Reentrancy** - CEI pattern violations, external call risks
 2. **Access Control** - Missing modifiers, tx.origin usage
@@ -220,6 +242,13 @@ The ruleset is maintained in `references/vulnerability-checklist.md` and covers:
 18. **Short Address** - Short address attack
 19. **Block Gas Limit** - Operations that might exceed gas limit
 20. **Deprecated Features** - Using deprecated Solidity features
+21. **Memory Reference Aliasing** - Reference-type pointer copy in loops
+22. **Unsafe Assembly Memory Ops** - Incorrect word-count in memory copy
+23. **Dead Struct Fields** - Fields written but never read
+24. **Compiler/EVM Compatibility** - solc version bugs, chain-specific behavior
+25. **Composability Risks** - External dependency assumptions, callback re-entry
+26. **Liveness/Deadlock** - Permanently stuck states, locked funds
+27. **Encoding Collisions** - abi.encodePacked hash ambiguity
 
 Each rule includes:
 - Detection pattern (AST/regex)
@@ -271,7 +300,7 @@ User: /review-contract src/ --security-only
 Claude:
 Performing Security Review (no design.md provided)...
 - Running Slither...
-- Checking Top 20 vulnerability patterns...
+- Checking Top 27 vulnerability patterns...
 [Lists security findings]
 
 Note: Logic Review skipped. To verify business logic,
@@ -288,7 +317,7 @@ Logic Review is **performed manually by Claude** rather than via automated scrip
 
 - **Why manual?** Logic verification requires semantic understanding of design intent, context-aware analysis, and flexible reasoning that cannot be captured in simple pattern matching
 - **Process**: Claude reads design.md, analyzes contract implementation, and identifies discrepancies between intended and actual behavior
-- **Reference**: Follow the 6-step Logic Review Process described in the Phase 1 section above
+- **Reference**: Follow the 9-step Logic Review Process described in the Phase 1 section above
 
 ### Phase 2: Security Review Scripts
 
@@ -310,7 +339,7 @@ Logic Review is **performed manually by Claude** rather than via automated scrip
 
 ### Security Review References
 
-- **`references/vulnerability-checklist.md`** - Top 20 vulnerability ruleset
+- **`references/vulnerability-checklist.md`** - Top 27 vulnerability ruleset
   - Each vulnerability fully documented
   - Detection patterns
   - Code examples
