@@ -91,3 +91,13 @@ export const DEFAULT_ORDER_VALIDITY = 30 * 60;
  * Zero bytes32 value
  */
 export const ZERO_BYTES32 = '0x0000000000000000000000000000000000000000000000000000000000000000';
+
+/**
+ * Commission label bit flags for identifying commission type
+ */
+/** Bit 248: OKX commission label */
+export const LABEL_OKX = 1n << 248n;
+/** Bit 247: Parent commission label */
+export const LABEL_PARENT = 1n << 247n;
+/** Bit 246: Child commission label */
+export const LABEL_CHILD = 1n << 246n;

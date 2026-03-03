@@ -36,6 +36,9 @@ export {
   BalanceMode,
   DEFAULT_ORDER_VALIDITY,
   ZERO_BYTES32,
+  LABEL_OKX,
+  LABEL_PARENT,
+  LABEL_CHILD,
 } from './constants';
 
 // Utilities

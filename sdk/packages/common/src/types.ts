@@ -4,18 +4,20 @@
  */
 
 /**
- * Swap mode - exactIn only
+ * Swap mode
  */
 export enum OrderKind {
   EXACT_IN = 'exactIn',
+  EXACT_OUT = 'exactOut',
 }
 
 /**
  * Swap mode as bytes32 hash (matching Solidity constants)
- * keccak256("exactIn")
+ * keccak256("exactIn") / keccak256("exactOut")
  */
 export const ORDER_KIND_HASH = {
   [OrderKind.EXACT_IN]: '0x39124995febcd74fadbdf9bbad44826dab79bc9478b4965fd0d2381c0d649b2c',
+  [OrderKind.EXACT_OUT]: '0x337dffe7a8a1d2fde4a7e8b7b4c2bb192c36934de29e14c41ea54bf9632b50b6',
 } as const;
 
 /**
