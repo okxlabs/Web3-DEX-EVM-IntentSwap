@@ -19,6 +19,7 @@ module.exports = {
     '^@intentswap/sdk-order-signing$': '<rootDir>/packages/order-signing/src',
     '^@intentswap/sdk-trading$': '<rootDir>/packages/trading/src',
     '^@intentswap/sdk-ethers-v5-adapter$': '<rootDir>/packages/providers/ethers-v5-adapter/src',
+    '^@intentswap/sdk-solver$': '<rootDir>/packages/solver/src',
     '^@intentswap/sdk$': '<rootDir>/packages/sdk/src',
   },
   collectCoverageFrom: [

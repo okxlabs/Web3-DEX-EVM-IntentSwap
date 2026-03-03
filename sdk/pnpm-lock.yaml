@@ -132,10 +132,32 @@ importers:
       '@intentswap/sdk-order-signing':
         specifier: workspace:*
         version: link:../order-signing
+      '@intentswap/sdk-solver':
+        specifier: workspace:*
+        version: link:../solver
       '@intentswap/sdk-trading':
         specifier: workspace:*
         version: link:../trading
     devDependencies:
+      typescript:
+        specifier: ^5.3.0
+        version: 5.9.3
+
+  packages/solver:
+    dependencies:
+      '@intentswap/sdk-common':
+        specifier: workspace:*
+        version: link:../common
+      '@intentswap/sdk-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+    devDependencies:
+      '@types/node':
+        specifier: ^20.10.0
+        version: 20.19.30
+      ethers:
+        specifier: ^5.7.0
+        version: 5.8.0
       typescript:
         specifier: ^5.3.0
         version: 5.9.3

@@ -25,6 +25,7 @@
     "@intentswap/sdk-contracts": "workspace:*",
     "@intentswap/sdk-order-signing": "workspace:*",
     "@intentswap/sdk-trading": "workspace:*",
+    "@intentswap/sdk-solver": "workspace:*",
     "@intentswap/sdk-ethers-v5-adapter": "workspace:*"
   },
   "devDependencies": {

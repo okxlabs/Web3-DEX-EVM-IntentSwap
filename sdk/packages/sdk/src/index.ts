@@ -44,6 +44,9 @@ export {
   BalanceMode,
   DEFAULT_ORDER_VALIDITY,
   ZERO_BYTES32,
+  LABEL_OKX,
+  LABEL_PARENT,
+  LABEL_CHILD,
   hexToBytes,
   bytesToHex,
   packOrderUid,
@@ -117,6 +120,40 @@ export {
 export type { TradingSdkOptions, TraderParams } from '@intentswap/sdk-trading';
 
 export { TradingSdk } from '@intentswap/sdk-trading';
+
+// ============ Solver SDK ============
+export type {
+  SolveRequest,
+  SolveResponse,
+  SolveRequestOrder,
+  SolveResponseOrder,
+  ApiCommissionInfo,
+  ApiSolverFeeInfo,
+  ApiSurplusFeeInfo,
+  ClearingPrices,
+  Solution,
+  BuildSettleCalldataOptions,
+  BuildSettleCalldataResult,
+  CustomPriceResult,
+  OrderCustomPrice,
+} from '@intentswap/sdk-solver';
+
+export {
+  buildSettleCalldata,
+  packCommissionFlag,
+  convertApiCommissionInfo,
+  convertApiSolverFeeInfo,
+  convertApiSurplusFeeInfo,
+  convertClearingPrices,
+  buildTradeFromSolveOrders,
+  collectTokenAddresses,
+  buildTokenIndexMap,
+  computeCustomPrices,
+  buildClearingPricesFromCustomPrices,
+  COMMISSION_TYPE_LABEL_MAP,
+  SolverFeeFlags,
+  SIGNING_SCHEME_MAP,
+} from '@intentswap/sdk-solver';
 
 // ============ Ethers v5 Adapter ============
 export type { EthersV5AdapterOptions } from '@intentswap/sdk-ethers-v5-adapter';

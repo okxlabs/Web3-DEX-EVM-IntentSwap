@@ -12,6 +12,7 @@
     { "path": "../contracts" },
     { "path": "../order-signing" },
     { "path": "../trading" },
+    { "path": "../solver" },
     { "path": "../providers/ethers-v5-adapter" }
   ]
 }
