@@ -29,6 +29,11 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     /// bytes32(uint256(keccak256("Settlement.uniqueTokenSet")) - 1)
     bytes32 private constant _TOKEN_SET_NS = 0xa22590d89a282e4a4cb338bbac16a503583641111dac8ed65da19c682b55daab;
 
+    /// @dev Transient-storage slot for dedup nonce (auto-invalidates previous entries on each settle).
+    /// bytes32(uint256(keccak256("Settlement.tokenSetNonce")) - 1)
+    bytes32 private constant _TOKEN_SET_NONCE_SLOT =
+        0xc2783be0a662b1862da3df722d0ae09872712e355f47ab9d1748e882ec9c6e2a;
+
     // ============ Access Control ============
 
     /// @dev Allowed solvers mapping.
@@ -190,18 +195,20 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     // COMPUTATION & VALIDATION LAYER
     // ============================================================================
 
-    /// @dev Inserts a token into a transient-storage set.
+    /// @dev Inserts a token into a transient-storage set, keyed by the current nonce.
     /// Uses keccak256(namespace, token) as the tstore slot — O(1) with no memory allocation.
-    /// Transient storage auto-clears at end of transaction; no manual cleanup needed.
+    /// Each settle() increments the nonce, automatically invalidating previous entries
+    /// without requiring explicit cleanup.
     /// @return inserted True if token was not present and has been inserted.
     function _insertUniqueToken(IERC20 token) private returns (bool inserted) {
         assembly ("memory-safe") {
+            let nonce := tload(_TOKEN_SET_NONCE_SLOT)
             mstore(0x00, _TOKEN_SET_NS)
             mstore(0x20, token)
             let slot := keccak256(0x00, 0x40)
-            switch tload(slot)
+            switch eq(tload(slot), nonce)
             case 0 {
-                tstore(slot, 1)
+                tstore(slot, nonce)
                 inserted := 1
             }
             default { inserted := 0 }
@@ -540,6 +547,12 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         bonuses = new uint256[](outTransfers.length);
         uint256 n = tradeInfos.length;
         if (outTransfers.length == 0 || n == 0) return bonuses;
+
+        // Increment nonce to invalidate previous dedup entries,
+        // ensuring correctness when multiple settle() calls occur in one transaction.
+        assembly ("memory-safe") {
+            tstore(_TOKEN_SET_NONCE_SLOT, add(tload(_TOKEN_SET_NONCE_SLOT), 1))
+        }
 
         // Collect unique settlement tokens participating in this batch.
         IERC20[] memory poolTokens = new IERC20[](n * 2);
