@@ -7,7 +7,6 @@ import "./libraries/InteractionLib.sol";
 import "./libraries/OrderLib.sol";
 import "./libraries/TradeLib.sol";
 import "./libraries/TransferLib.sol";
-import "./libraries/SafeMath.sol";
 import "./libraries/FeeLib.sol";
 import "./libraries/SettlementTypes.sol";
 import "./mixins/Signing.sol";
@@ -20,8 +19,6 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 /// @notice Handles batch settlement of signed orders with fee distribution.
 contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     using OrderLib for bytes;
-    using SafeMath for uint256;
-
     // ============ Constants ============
 
     /// @dev Per-side quote improvement fee cap: 0.98% (9_800_000 / 1e9).
@@ -317,7 +314,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         fromPrice = clearingPrices[trade.fromTokenAddressIndex];
         toPrice = clearingPrices[trade.toTokenAddressIndex];
         require(fromPrice > 0 && toPrice > 0, "zero clearing price");
-        require(data.fromTokenAmount.mul(fromPrice) >= data.toTokenAmount.mul(toPrice), "limit price not respected");
+        require(data.fromTokenAmount * fromPrice >= data.toTokenAmount * toPrice, "limit price not respected");
     }
 
     // ============================================================================
