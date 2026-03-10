@@ -361,7 +361,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         // Solver fromToken fee
         if (feeResult.solverIsFrom) {
             uint256 fee = FeeLib.calculateFee(fromGross, solverFeeInfo.feePercent);
-            _emitSolverFee(order.uid, token, solverFeeInfo, fee);
+            emit SolverFeePaid(order.uid, address(token), solverFeeInfo.solverAddr, solverFeeInfo.feePercent, fee, solverFeeInfo.flag);
             if (fee > 0) {
                 if ((solverFeeInfo.flag & FeeLib.IS_TO_B) != 0) {
                     _addToBFromTransfer(
@@ -403,7 +403,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         // Solver toToken fee
         if (solverIsTo) {
             uint256 fee = FeeLib.calculateFee(toGross, solverFeeInfo.feePercent);
-            _emitSolverFee(order.uid, token, solverFeeInfo, fee);
+            emit SolverFeePaid(order.uid, address(token), solverFeeInfo.solverAddr, solverFeeInfo.feePercent, fee, solverFeeInfo.flag);
             if (fee > 0) {
                 _addOutTransfer(builder, solverFeeInfo.solverAddr, token, fee);
             }
@@ -697,13 +697,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     /// @dev ETH-out is supported, but ETH-in is not.
     function _requireNotNativeETH(IERC20 token) private pure {
         require(address(token) != TransferLib.BUY_ETH_ADDRESS, "cannot transfer native ETH");
-    }
-
-
-    function _emitSolverFee(bytes memory uid, IERC20 token, TradeLib.SolverFeeInfo calldata info, uint256 amount)
-        private
-    {
-        emit SolverFeePaid(uid, address(token), info.solverAddr, info.feePercent, amount, info.flag);
     }
 
     function _emitTradeEvents(
