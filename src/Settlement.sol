@@ -29,10 +29,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     /// bytes32(uint256(keccak256("Settlement.uniqueTokenSet")) - 1)
     bytes32 private constant _TOKEN_SET_NS = 0xa22590d89a282e4a4cb338bbac16a503583641111dac8ed65da19c682b55daab;
 
-    /// @dev Transient-storage slot for dedup nonce (auto-invalidates previous entries on each settle).
-    /// bytes32(uint256(keccak256("Settlement.tokenSetNonce")) - 1)
-    bytes32 private constant _TOKEN_SET_NONCE_SLOT =
-        0xc2783be0a662b1862da3df722d0ae09872712e355f47ab9d1748e882ec9c6e2a;
 
     // ============ Access Control ============
 
@@ -197,12 +193,12 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
 
     /// @dev Inserts a token into a transient-storage set, keyed by the current nonce.
     /// Uses keccak256(namespace, token) as the tstore slot — O(1) with no memory allocation.
-    /// Each settle() increments the nonce, automatically invalidating previous entries
-    /// without requiring explicit cleanup.
+    /// The nonce is stored at _TOKEN_SET_NS itself and incremented per settle(),
+    /// automatically invalidating previous entries without explicit cleanup.
     /// @return inserted True if token was not present and has been inserted.
     function _insertUniqueToken(IERC20 token) private returns (bool inserted) {
         assembly ("memory-safe") {
-            let nonce := tload(_TOKEN_SET_NONCE_SLOT)
+            let nonce := tload(_TOKEN_SET_NS)
             mstore(0x00, _TOKEN_SET_NS)
             mstore(0x20, token)
             let slot := keccak256(0x00, 0x40)
@@ -553,7 +549,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         // Increment nonce to invalidate previous dedup entries,
         // ensuring correctness when multiple settle() calls occur in one transaction.
         assembly ("memory-safe") {
-            tstore(_TOKEN_SET_NONCE_SLOT, add(tload(_TOKEN_SET_NONCE_SLOT), 1))
+            tstore(_TOKEN_SET_NS, add(tload(_TOKEN_SET_NS), 1))
         }
 
         // Collect unique settlement tokens participating in this batch.
