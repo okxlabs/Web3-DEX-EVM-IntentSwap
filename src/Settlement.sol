@@ -271,7 +271,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         _buildToTokenFeeTransfers(order, toGross, trade.solverFeeInfo, builder, feeResult.solverIsTo);
 
         // Step 4: Update filled amount, then finalize
-        uint256 newFilled = filledAmount[order.uid] + fromGross;
+        uint256 currentFilled = filledAmount[order.uid];
+        require(currentFilled != type(uint256).max, "order invalidated");
+        uint256 newFilled = currentFilled + fromGross;
         require(newFilled <= order.data.fromTokenAmount, "order filled");
         filledAmount[order.uid] = newFilled;
 
@@ -696,6 +698,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     function _requireNotNativeETH(IERC20 token) private pure {
         require(address(token) != TransferLib.BUY_ETH_ADDRESS, "cannot transfer native ETH");
     }
+
 
     function _emitSolverFee(bytes memory uid, IERC20 token, TradeLib.SolverFeeInfo calldata info, uint256 amount)
         private
