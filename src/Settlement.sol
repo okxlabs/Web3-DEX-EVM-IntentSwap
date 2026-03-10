@@ -29,7 +29,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     /// bytes32(uint256(keccak256("Settlement.uniqueTokenSet")) - 1)
     bytes32 private constant _TOKEN_SET_NS = 0xa22590d89a282e4a4cb338bbac16a503583641111dac8ed65da19c682b55daab;
 
-
     // ============ Access Control ============
 
     /// @dev Allowed solvers mapping.
