@@ -7,7 +7,6 @@ import "./libraries/InteractionLib.sol";
 import "./libraries/OrderLib.sol";
 import "./libraries/TradeLib.sol";
 import "./libraries/TransferLib.sol";
-import "./libraries/SafeMath.sol";
 import "./libraries/FeeLib.sol";
 import "./libraries/SettlementTypes.sol";
 import "./mixins/Signing.sol";
@@ -20,8 +19,7 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 /// @notice Handles batch settlement of signed orders with fee distribution.
 contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     using OrderLib for bytes;
-    using SafeMath for uint256;
-
+    
     // ============ Constants ============
 
     /// @dev Per-side quote improvement fee cap: 0.98% (9_800_000 / 1e9).
@@ -193,18 +191,20 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     // COMPUTATION & VALIDATION LAYER
     // ============================================================================
 
-    /// @dev Inserts a token into a transient-storage set.
+    /// @dev Inserts a token into a transient-storage set, keyed by the current nonce.
     /// Uses keccak256(namespace, token) as the tstore slot — O(1) with no memory allocation.
-    /// Transient storage auto-clears at end of transaction; no manual cleanup needed.
+    /// The nonce is stored at _TOKEN_SET_NS itself and incremented per settle(),
+    /// automatically invalidating previous entries without explicit cleanup.
     /// @return inserted True if token was not present and has been inserted.
     function _insertUniqueToken(IERC20 token) private returns (bool inserted) {
         assembly ("memory-safe") {
+            let nonce := tload(_TOKEN_SET_NS)
             mstore(0x00, _TOKEN_SET_NS)
             mstore(0x20, token)
             let slot := keccak256(0x00, 0x40)
-            switch tload(slot)
+            switch eq(tload(slot), nonce)
             case 0 {
-                tstore(slot, 1)
+                tstore(slot, nonce)
                 inserted := 1
             }
             default { inserted := 0 }
@@ -267,7 +267,9 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         _buildToTokenFeeTransfers(order, toGross, trade.solverFeeInfo, builder, feeResult.solverIsTo);
 
         // Step 4: Update filled amount, then finalize
-        uint256 newFilled = filledAmount[order.uid] + fromGross;
+        uint256 currentFilled = filledAmount[order.uid];
+        require(currentFilled != type(uint256).max, "order invalidated");
+        uint256 newFilled = currentFilled + fromGross;
         require(newFilled <= order.data.fromTokenAmount, "order filled");
         filledAmount[order.uid] = newFilled;
 
@@ -317,7 +319,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         fromPrice = clearingPrices[trade.fromTokenAddressIndex];
         toPrice = clearingPrices[trade.toTokenAddressIndex];
         require(fromPrice > 0 && toPrice > 0, "zero clearing price");
-        require(data.fromTokenAmount.mul(fromPrice) >= data.toTokenAmount.mul(toPrice), "limit price not respected");
+        require(data.fromTokenAmount * fromPrice >= data.toTokenAmount * toPrice, "limit price not respected");
     }
 
     // ============================================================================
@@ -355,7 +357,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         // Solver fromToken fee
         if (feeResult.solverIsFrom) {
             uint256 fee = FeeLib.calculateFee(fromGross, solverFeeInfo.feePercent);
-            _emitSolverFee(order.uid, token, solverFeeInfo, fee);
+            emit SolverFeePaid(order.uid, address(token), solverFeeInfo.solverAddr, solverFeeInfo.feePercent, fee, solverFeeInfo.flag);
             if (fee > 0) {
                 if ((solverFeeInfo.flag & FeeLib.IS_TO_B) != 0) {
                     _addToBFromTransfer(
@@ -397,7 +399,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         // Solver toToken fee
         if (solverIsTo) {
             uint256 fee = FeeLib.calculateFee(toGross, solverFeeInfo.feePercent);
-            _emitSolverFee(order.uid, token, solverFeeInfo, fee);
+            emit SolverFeePaid(order.uid, address(token), solverFeeInfo.solverAddr, solverFeeInfo.feePercent, fee, solverFeeInfo.flag);
             if (fee > 0) {
                 _addOutTransfer(builder, solverFeeInfo.solverAddr, token, fee);
             }
@@ -544,6 +546,11 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         uint256 n = tradeInfos.length;
         if (outTransfers.length == 0 || n == 0) return bonuses;
 
+        // Increment nonce to invalidate previous dedup entries.
+        assembly ("memory-safe") {
+            tstore(_TOKEN_SET_NS, add(tload(_TOKEN_SET_NS), 1))
+        }
+
         // Collect unique settlement tokens participating in this batch.
         IERC20[] memory poolTokens = new IERC20[](n * 2);
         uint256 tokenCount = 0;
@@ -685,12 +692,6 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     /// @dev ETH-out is supported, but ETH-in is not.
     function _requireNotNativeETH(IERC20 token) private pure {
         require(address(token) != TransferLib.BUY_ETH_ADDRESS, "cannot transfer native ETH");
-    }
-
-    function _emitSolverFee(bytes memory uid, IERC20 token, TradeLib.SolverFeeInfo calldata info, uint256 amount)
-        private
-    {
-        emit SolverFeePaid(uid, address(token), info.solverAddr, info.feePercent, amount, info.flag);
     }
 
     function _emitTradeEvents(

@@ -1375,13 +1375,12 @@ contract SettlementAdvancedTest is Test {
         vm.prank(trader1);
         settlement.invalidateOrder(orderUid);
 
-        // Attempt to settle — should revert because filledAmount is set to max
-        // Solidity 0.8 native overflow: type(uint256).max + fromGross → Panic(0x11)
+        // Attempt to settle — should revert because order was invalidated
         (InteractionLib.Data[][3] memory interactions, SettlementTypes.SurplusFeeInfo memory surplusInfo) =
             _defaultParams();
 
         vm.prank(solver);
-        vm.expectRevert(stdError.arithmeticError);
+        vm.expectRevert("order invalidated");
         settlement.settle(1, tokens, prices, trades, interactions, surplusInfo);
     }
 

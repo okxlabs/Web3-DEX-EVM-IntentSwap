@@ -134,6 +134,7 @@ library OrderLib {
         // solhint-disable-next-line no-inline-assembly
         assembly ("memory-safe") {
             let freeMemoryPointer := mload(0x40)
+            mstore(0x40, add(freeMemoryPointer, 66))
             mstore(freeMemoryPointer, "\x19\x01")
             mstore(add(freeMemoryPointer, 2), domainSeparator)
             mstore(add(freeMemoryPointer, 34), structHash)

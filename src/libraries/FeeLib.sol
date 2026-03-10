@@ -87,7 +87,6 @@ library FeeLib {
 
         if (solverFeeInfo.feePercent > 0) {
             require(solverFeeInfo.solverAddr != address(0), "zero solver addr");
-            require(!(result.solverIsFrom && result.solverIsTo), "invalid solver fee direction");
             if (totalPercent > 0) {
                 require(
                     (seenFrom && result.solverIsFrom) || (seenTo && result.solverIsTo),
