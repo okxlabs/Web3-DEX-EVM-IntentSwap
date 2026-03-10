@@ -17,8 +17,8 @@ This protocol enables efficient batch settlement of signed orders with:
 src/
 ├── Settlement.sol          # Main settlement contract
 ├── libraries/
-│   ├── FeeLib.sol          # Fee calculation logic
-│   ├── SettlementTypes.sol # Type definitions
+│   ├── FeeLib.sol          # Fee calculation & validation logic
+│   ├── SettlementTypes.sol # Type definitions & transfer structs
 │   ├── OrderLib.sol        # Order encoding/hashing
 │   ├── TradeLib.sol        # Trade data structures
 │   ├── TransferLib.sol     # Transfer utilities
@@ -29,33 +29,39 @@ src/
 │   └── StorageAccessible.sol
 └── interfaces/
     ├── IERC20.sol
-    └── Authentication.sol
+    ├── ITokenApproveProxy.sol
+    └── EIP1271.sol
 ```
 
 ### Settlement Flow
 
 ```
 settle()
-├── Phase 1: Pre-swap interactions
-├── Phase 2: Compute all transfers
-├── Phase 3: Pull funds from users
-├── Phase 4: Execute ToB fromToken fees
-├── Phase 5: Swap interactions
-├── Phase 6: Execute payouts
-├── Phase 7: Post-swap interactions
-└── Phase 8: Distribute surplus
+├── Phase 1: Pre-settlement interactions
+├── Phase 2: Compute all transfers (validate orders, fees, filledAmount)
+├── Phase 3: Pull funds from users (USER -> Settlement/recipients)
+├── Phase 4: Execute ToB fromToken fees (Settlement -> fee recipients)
+├── Phase 5: Mid-settlement interactions (e.g. swaps)
+├── Phase 6: Execute payouts (Settlement -> users/fee recipients)
+├── Phase 7: Distribute surplus pool (weighted by execution contribution)
+├── Phase 8: Post-settlement interactions
+└── Phase 9: Emit trade events
 ```
 
 ## Fee System
 
 | Fee Type | Direction | Fund Flow | Description |
 |----------|-----------|-----------|-------------|
-| Commission | fromToken/toToken | ToC/ToB | Referral fees |
+| Commission | fromToken/toToken | ToC/ToB | Referral fees (up to 3 entries) |
 | Solver Fee | fromToken/toToken | ToC/ToB | Solver compensation |
-| Surplus Fee | toToken | - | Protocol/trimReceiver share |
+| Surplus Fee | per-token | per-order cap | Protocol/trimReceiver share of batch surplus |
 
-- **ToC (To Customer)**: User pays directly via TokenApproveProxy
+- **ToC (To Customer)**: User pays fee recipient directly via TokenApproveProxy
 - **ToB (To Business)**: Settlement contract pays from pulled funds
+
+### Surplus Distribution
+- Distributes remaining token balances after settlement to batch participants
+- Weighted by execution contribution (from-side and to-side)
 
 ## Development
 
@@ -99,9 +105,9 @@ The test suite covers:
 | Category | Tests |
 |----------|-------|
 | Basic Flow | Single/multiple trades |
-| Fee Processing | Commission, Solver, ToC/ToB |
-| Surplus Distribution | Multi-token, proportional |
-| Validation | Expiry, limit price, fee limits |
+| Fee Processing | Commission, Solver, ToC/ToB modes |
+| Surplus Distribution | Multi-token, proportional, trim cap |
+| Validation | Expiry, limit price, fee limits, order invalidation |
 | Edge Cases | Partial fills, max commission |
 
 Run specific test:
@@ -177,11 +183,11 @@ The protocol uses the following EIP-712 domain for order signing:
 
 ## Security Considerations
 
-- Reentrancy protection via `nonReentrant` modifier
-- Signature verification (EIP-712, EIP-1271, PreSign)
-- Commission rate capped at 3%
-- Surplus fee capped at 50%
-- TokenApproveProxy interaction forbidden
+- **Reentrancy protection**: `nonReentrant` modifier on `settle()`
+- **Signature verification**: EIP-712 typed data with ECDSA, EIP-1271 (smart contract wallets), and PreSign support
+- **Commission rate**: Total capped at 3% across all commission entries
+- **Surplus fee**: Capped at 50%, with per-order per-side cap of 0.98% (combined theoretical cap ~1.96% if an order participates in both from-side and to-side surplus)
+- **TokenApproveProxy**: Interaction with proxy contract forbidden in external calls
 
 ## License
 
