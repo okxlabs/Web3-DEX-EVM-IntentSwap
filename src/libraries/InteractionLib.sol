@@ -27,6 +27,7 @@ library InteractionLib {
         // solhint-disable-next-line no-inline-assembly
         assembly ("memory-safe") {
             let freeMemoryPointer := mload(0x40)
+            mstore(0x40, add(freeMemoryPointer, callData.length))
             calldatacopy(freeMemoryPointer, callData.offset, callData.length)
             if iszero(call(gas(), target, value, freeMemoryPointer, callData.length, 0, 0)) {
                 returndatacopy(0, 0, returndatasize())
