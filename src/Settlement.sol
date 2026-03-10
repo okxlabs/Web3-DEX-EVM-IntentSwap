@@ -546,8 +546,7 @@ contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
         uint256 n = tradeInfos.length;
         if (outTransfers.length == 0 || n == 0) return bonuses;
 
-        // Increment nonce to invalidate previous dedup entries,
-        // ensuring correctness when multiple settle() calls occur in one transaction.
+        // Increment nonce to invalidate previous dedup entries.
         assembly ("memory-safe") {
             tstore(_TOKEN_SET_NS, add(tload(_TOKEN_SET_NS), 1))
         }
