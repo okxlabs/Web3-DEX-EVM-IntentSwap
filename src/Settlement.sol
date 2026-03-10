@@ -19,6 +19,7 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 /// @notice Handles batch settlement of signed orders with fee distribution.
 contract Settlement is Signing, ReentrancyGuard, StorageAccessible, Ownable {
     using OrderLib for bytes;
+    
     // ============ Constants ============
 
     /// @dev Per-side quote improvement fee cap: 0.98% (9_800_000 / 1e9).
