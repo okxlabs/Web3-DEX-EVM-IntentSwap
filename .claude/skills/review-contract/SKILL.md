@@ -9,12 +9,12 @@ description: Two-phase smart contract security auditing system for Solidity cont
 
 This skill provides a two-phase audit approach:
 
-1. **Logic Review** (逻辑审计) - Requires `design.md`
+1. **Logic Review** - Requires `design.md`
    - Goal: Verify implementation matches design intent
    - Prevents: Business logic bugs, state inconsistencies, economic exploits
    - Requires: Project-specific design documentation
 
-2. **Security Review** (安全审计) - No additional docs needed
+2. **Security Review** - No additional docs needed
    - Goal: Detect common vulnerability patterns
    - Prevents: Fund loss from known attack vectors
    - Uses: Shared vulnerability ruleset + automated tools
@@ -57,7 +57,7 @@ This skill provides a two-phase audit approach:
 
 ---
 
-## Phase 1: Logic Review (逻辑审计)
+## Phase 1: Logic Review
 
 ### Why Logic Review Needs design.md
 
@@ -181,7 +181,7 @@ Use this checklist when performing manual logic review:
 
 ---
 
-## Phase 2: Security Review (安全审计)
+## Phase 2: Security Review
 
 ### Why Security Review Doesn't Need design.md
 
