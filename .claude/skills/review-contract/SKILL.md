@@ -204,14 +204,20 @@ These can be detected using a **shared vulnerability ruleset** that applies to a
    ```bash
    python scripts/check_patterns.py <target>
    ```
-   Checks Top 27 vulnerability patterns from the shared ruleset
+   Checks Top 30 vulnerability patterns from the shared ruleset
 
 3. **Manual verification**
    - Apply checklist from `references/vulnerability-checklist.md`
    - Each vulnerability has detection rules and examples
    - No design knowledge needed
 
-4. **Generate security report**
+4. **Exploitability verification** (for each finding rated MEDIUM or above)
+   - Trace the complete execution path from entry point to stated impact
+   - Check if existing guards (reentrancy guard, revert pattern, access control) block the path
+   - Verify the stated impact is actually achievable given the contract's constraints
+   - Downgrade or dismiss findings where mitigations fully neutralize the attack path
+
+5. **Generate security report**
    - Critical/High/Medium/Low/Info severity
    - Each finding includes: location, description, impact, fix
    - References to SWC/OWASP standards
@@ -220,7 +226,7 @@ These can be detected using a **shared vulnerability ruleset** that applies to a
 
 The ruleset is maintained in `references/vulnerability-checklist.md` and covers:
 
-#### Top 27 Universal Vulnerabilities
+#### Top 30 Universal Vulnerabilities
 
 1. **Reentrancy** - CEI pattern violations, external call risks
 2. **Access Control** - Missing modifiers, tx.origin usage
@@ -249,6 +255,9 @@ The ruleset is maintained in `references/vulnerability-checklist.md` and covers:
 25. **Composability Risks** - External dependency assumptions, callback re-entry
 26. **Liveness/Deadlock** - Permanently stuck states, locked funds
 27. **Encoding Collisions** - abi.encodePacked hash ambiguity
+28. **Transient Storage Leakage** - EIP-1153 tstore/tload state persists across consecutive calls in same transaction
+29. **Dead Code from Exclusive Conditions** - require/assert guards that can never trigger due to logically exclusive upstream assignments
+30. **Assembly Free Memory Pointer** - Writing past free memory pointer without updating mstore(0x40) when data is referenced later
 
 Each rule includes:
 - Detection pattern (AST/regex)
