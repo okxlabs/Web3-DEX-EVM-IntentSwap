@@ -136,4 +136,4 @@ The protocol uses the following EIP-712 domain for order signing:
 
 ## License
 
-MIT License - see [LICENSE](LICENSE)
+LGPL-3.0-only - see [LICENSE](LICENSE)
