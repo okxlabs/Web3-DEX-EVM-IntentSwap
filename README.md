@@ -63,6 +63,12 @@ settle()
 - Distributes remaining token balances after settlement to batch participants
 - Weighted by execution contribution (from-side and to-side)
 
+## Integration
+
+For external developers integrating with the Settlement contract (token approval, EIP-712 signing, order construction, settle calldata format), see the [Integration Guide](.claude/skills/integration-guide/SKILL.md).
+
+A TypeScript SDK is also available at [`@okx-intent-swap/sdk-solver`](https://github.com/okxlabs/web3-dex-evm-intent-sdk) — it converts `/solve` API responses into ABI-encoded `settle()` calldata.
+
 ## Development
 
 ### Prerequisites
@@ -136,4 +142,4 @@ The protocol uses the following EIP-712 domain for order signing:
 
 ## License
 
-MIT License - see [LICENSE](LICENSE)
+LGPL-3.0-only - see [LICENSE](LICENSE)
