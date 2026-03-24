@@ -12,13 +12,10 @@ import "../src/libraries/FeeLib.sol";
 import "../src/libraries/SettlementTypes.sol";
 
 /// @title E2E Staging Script
-/// @notice Executes 5 types of E2E transactions on ETH mainnet staging environment:
-///         1. Order without commission
-///         2. Order with commission (1% referral fee)
-///         3. Order with commission + solver fee (0.5% each, 1% total)
-///         4. Order with surplus fee (triggers SurplusFeePaid event)
-///         5. Order invalidation (triggers OrderInvalidated event)
-/// @dev All swap orders: sell WETH -> buy USDT, fromAmount = 0.0000001 ether, minReturn = 0
+/// @notice Executes 2 E2E transactions on ETH mainnet staging environment:
+///         1. Successful settlement (order without commission, minReturn = 0)
+///         2. Failed settlement (order with unrealistic minReturn, reverts with "limit price not respected")
+/// @dev All swap orders: sell WETH -> buy USDT, fromAmount = 0.0000001 ether
 ///      Solver provides Uniswap V3 interaction to swap WETH for USDT
 contract E2EStaging is Script {
     using stdJson for string;
@@ -59,7 +56,8 @@ contract E2EStaging is Script {
 
     // ============ Main Entry ============
 
-    function run() external {
+    /// @notice Shared initialization for all entry points
+    function _init() internal {
         // Load deployment addresses
         string memory json = vm.readFile("deployments/eth_stg.json");
         deploy.approveProxy = json.readAddress(".approveProxy");
@@ -77,41 +75,44 @@ contract E2EStaging is Script {
 
         console2.log("=== E2E Staging Configuration ===");
         console2.log("Settlement:", deploy.settlement);
-        console2.log("ApproveProxy:", deploy.approveProxy);
-        console2.log("TokenApprove:", deploy.tokenApprove);
-        console2.log("DexRouter:", deploy.dexRouter);
-        console2.log("SurplusFeeReceiver:", deploy.surplusfeeReceiver);
         console2.log("Trader:", trader);
         console2.log("Solver:", solverAddr);
-        console2.log("WETH:", WETH);
-        console2.log("USDT:", USDT);
         console2.log("");
+    }
 
-        // Check and setup approvals
+    /// @notice Entry point: execute both successful and failed settlements
+    function run() external {
+        _init();
         _ensureApprovals();
 
-        // Execute 5 types of E2E scenarios
-        console2.log("=== Executing Order 1: Without Commission ===");
-        _executeOrderWithoutCommission();
+        console2.log("=== Executing Order 1: Successful Settlement ===");
+        _executeSuccessfulSettlement();
 
         console2.log("");
-        console2.log("=== Executing Order 2: With Commission ===");
-        _executeOrderWithCommission();
+        console2.log("=== Executing Order 2: Failed Settlement ===");
+        _executeFailedSettlement();
 
         console2.log("");
-        console2.log("=== Executing Order 3: Commission + Solver Fee ===");
-        _executeOrderWithSolverFee();
+        console2.log("=== All 2 E2E transactions completed ===");
+    }
 
-        console2.log("");
-        console2.log("=== Executing Order 4: With Surplus Fee ===");
-        _executeOrderWithSurplusFee();
+    /// @notice Entry point: only successful settlement (use with --broadcast)
+    function runSuccess() external {
+        _init();
+        _ensureApprovals();
 
-        console2.log("");
-        console2.log("=== Executing Order 5: Order Invalidation ===");
-        _executeOrderInvalidation();
+        console2.log("=== Executing Successful Settlement ===");
+        _executeSuccessfulSettlement();
+        console2.log("=== Done ===");
+    }
 
-        console2.log("");
-        console2.log("=== All 5 E2E transactions completed ===");
+    /// @notice Entry point: only failed settlement (use with --broadcast --skip-simulation)
+    function runFailed() external {
+        _init();
+
+        console2.log("=== Executing Failed Settlement ===");
+        _executeFailedSettlement();
+        console2.log("=== Done ===");
     }
 
     // ============ Setup Functions ============
@@ -125,9 +126,9 @@ contract E2EStaging is Script {
         console2.log("Trader WETH balance:", balance);
         console2.log("Trader WETH allowance to TokenApprove:", allowance);
 
-        // Need at least 0.0000004 ether for 4 swap orders (0.0000001 ether each)
-        // Order 5 (invalidation) does not require WETH
-        uint256 requiredAmount = 0.0000004 ether;
+        // Need at least 0.0000001 ether for 1 successful swap order
+        // The failed order will revert before transferring tokens
+        uint256 requiredAmount = 0.0000001 ether;
 
         require(balance >= requiredAmount, "Insufficient WETH balance");
 
@@ -145,10 +146,10 @@ contract E2EStaging is Script {
 
     // ============ Order Execution Functions ============
 
-    /// @notice Execute order without commission
-    function _executeOrderWithoutCommission() internal {
-        uint256 fromAmount = 0.0000001 ether; // 0.0000001 ether = 100000000000 wei (1e11)
-        uint256 toAmount = 0; // minReturn = 0
+    /// @notice Execute a successful settlement (no commission, minReturn = 0)
+    function _executeSuccessfulSettlement() internal {
+        uint256 fromAmount = 0.0000001 ether; // 1e11 wei
+        uint256 toAmount = 0; // minReturn = 0, any output is accepted
 
         // Build order data
         OrderLib.Data memory order = _buildOrder(fromAmount, toAmount, new OrderLib.CommissionInfo[](0), bytes32(0));
@@ -163,102 +164,25 @@ contract E2EStaging is Script {
         // Build Uniswap interaction
         InteractionLib.Data[][3] memory interactions = _buildUniswapInteraction(fromAmount);
 
-        // Execute settlement (no surplus fee)
+        // Execute settlement
         _settle(1, trades, interactions, _noSurplusFee());
 
-        console2.log("Order 1 (no commission) executed successfully");
+        console2.log("Order 1 (successful settlement) executed successfully");
     }
 
-    /// @notice Execute order with commission (1% to referral)
-    function _executeOrderWithCommission() internal {
-        uint256 fromAmount = 0.0000001 ether; // 0.0000001 ether = 100000000000 wei (1e11)
-        uint256 toAmount = 0; // minReturn = 0
-
-        // Commission: 1% (10_000_000 in 1e9 precision) from fromToken, ToB mode
-        OrderLib.CommissionInfo[] memory commissionInfos = new OrderLib.CommissionInfo[](1);
-        commissionInfos[0] = OrderLib.CommissionInfo({
-            feePercent: 10_000_000, // 1%
-            referrerWalletAddress: address(0xDeaD), // referral address
-            flag: FROM_TOKEN_COMMISSION | IS_TO_B // fromToken commission, ToB mode
-        });
-
-        // Build order data
-        OrderLib.Data memory order = _buildOrder(fromAmount, toAmount, commissionInfos, bytes32(0));
-
-        // Sign order
-        bytes memory signature = _signOrder(order, traderPk);
-
-        // Build trade
-        TradeLib.Data[] memory trades = new TradeLib.Data[](1);
-        trades[0] = _buildTrade(order, signature, commissionInfos, _noSolverFee());
-
-        // Build Uniswap interaction (swap net amount after commission)
-        uint256 commission = (fromAmount * 10_000_000) / COMMISSION_DENOM; // 1% = 10 wei
-        uint256 netFromAmount = fromAmount - commission;
-        InteractionLib.Data[][3] memory interactions = _buildUniswapInteraction(netFromAmount);
-
-        // Execute settlement (no surplus fee)
-        _settle(2, trades, interactions, _noSurplusFee());
-
-        console2.log("Order 2 (with 1% commission) executed successfully");
-        console2.log("  Commission:", commission, "wei WETH to 0xDeaD");
-    }
-
-    /// @notice Execute order with both commission fee and solver fee
-    /// @dev Commission fee (0.5% referral) + Solver fee (0.5%) = 1% total from fromToken
-    function _executeOrderWithSolverFee() internal {
-        uint256 fromAmount = 0.0000001 ether; // 0.0000001 ether = 100000000000 wei (1e11)
-        uint256 toAmount = 0; // minReturn = 0
-
-        // Commission: 0.5% (5_000_000 in 1e9 precision) from fromToken, ToB mode
-        // Note: commission and solver fee must use same direction (both fromToken here)
-        OrderLib.CommissionInfo[] memory commissionInfos = new OrderLib.CommissionInfo[](1);
-        commissionInfos[0] = OrderLib.CommissionInfo({
-            feePercent: 5_000_000, // 0.5%
-            referrerWalletAddress: address(0xDeaD), // referral address
-            flag: FROM_TOKEN_COMMISSION | IS_TO_B // fromToken commission, ToB mode
-        });
-
-        // Solver fee: 0.5% (5_000_000 in 1e9 precision) from fromToken
-        TradeLib.SolverFeeInfo memory solverFeeInfo = TradeLib.SolverFeeInfo({
-            feePercent: 5_000_000, // 0.5%
-            solverAddr: solverAddr, // solver receives the fee
-            flag: FROM_TOKEN_COMMISSION | IS_TO_B // fromToken fee, ToB mode
-        });
-
-        // Build order data with commission (commission is part of signed order)
-        OrderLib.Data memory order = _buildOrder(fromAmount, toAmount, commissionInfos, bytes32(0));
-
-        // Sign order
-        bytes memory signature = _signOrder(order, traderPk);
-
-        // Build trade with both commission and solver fee
-        TradeLib.Data[] memory trades = new TradeLib.Data[](1);
-        trades[0] = _buildTrade(order, signature, commissionInfos, solverFeeInfo);
-
-        // Build Uniswap interaction (swap net amount after commission + solver fee)
-        uint256 commission = (fromAmount * 5_000_000) / COMMISSION_DENOM; // 0.5%
-        uint256 solverFee = (fromAmount * 5_000_000) / COMMISSION_DENOM; // 0.5%
-        uint256 netFromAmount = fromAmount - commission - solverFee;
-        InteractionLib.Data[][3] memory interactions = _buildUniswapInteraction(netFromAmount);
-
-        // Execute settlement (no surplus fee)
-        _settle(3, trades, interactions, _noSurplusFee());
-
-        console2.log("Order 3 (with commission + solver fee) executed successfully");
-        console2.log("  Commission:", commission, "wei WETH to 0xDeaD");
-        console2.log("  Solver fee:", solverFee, "wei WETH to", solverAddr);
-    }
-
-    /// @notice Execute order that triggers SurplusFeePaid event
-    /// @dev Uses a low clearing price so Uniswap output exceeds payout, creating surplus.
-    ///      The surplus is split between user and trimReceiver per surplusFeeInfo.
-    function _executeOrderWithSurplusFee() internal {
+    /// @notice Execute a settlement that will revert
+    /// @dev Sets toTokenAmount to an impossibly high value (1e18 USDT = 1e12 USD).
+    ///      The clearing price check will fail:
+    ///      require(fromTokenAmount * fromPrice >= toTokenAmount * toPrice)
+    ///      => 1e11 * 200 >= 1e18 * 1e11 => 2e13 >= 1e29 => REVERT "limit price not respected"
+    function _executeFailedSettlement() internal {
         uint256 fromAmount = 0.0000001 ether; // 1e11 wei
-        uint256 toAmount = 0; // minReturn = 0
+        uint256 toAmount = 1e18; // unrealistic minReturn: 1e18 USDT (1e12 USD)
 
-        // Build order (no commission to keep it simple; use unique appData to avoid "order filled")
-        OrderLib.Data memory order = _buildOrder(fromAmount, toAmount, new OrderLib.CommissionInfo[](0), bytes32(uint256(4)));
+        // Build order with unrealistic minReturn (use unique appData to avoid collision)
+        OrderLib.Data memory order = _buildOrder(
+            fromAmount, toAmount, new OrderLib.CommissionInfo[](0), bytes32(uint256(0xdead))
+        );
 
         // Sign order
         bytes memory signature = _signOrder(order, traderPk);
@@ -267,47 +191,22 @@ contract E2EStaging is Script {
         TradeLib.Data[] memory trades = new TradeLib.Data[](1);
         trades[0] = _buildTrade(order, signature, new OrderLib.CommissionInfo[](0), _noSolverFee());
 
-        // Build Uniswap interaction (full amount)
+        // Build Uniswap interaction (same as normal, but settlement will revert before swap matters)
         InteractionLib.Data[][3] memory interactions = _buildUniswapInteraction(fromAmount);
 
-        // Surplus fee: 50% of surplus to trimReceiver (surplusfee_receiver)
-        SettlementTypes.SurplusFeeInfo memory surplusFeeInfo = SettlementTypes.SurplusFeeInfo({
-            feePercent: 5e8, // 50% of surplus
-            trimReceiver: deploy.surplusfeeReceiver,
-            flag: 0
-        });
-
-        // Execute settlement with surplus fee
-        _settle(4, trades, interactions, surplusFeeInfo);
-
-        console2.log("Order 4 (with surplus fee) executed successfully");
-        console2.log("  SurplusFee: 50% to", deploy.surplusfeeReceiver);
-    }
-
-    /// @notice Invalidate an order (triggers OrderInvalidated event)
-    /// @dev Creates an order, computes its UID, then calls invalidateOrder() from the owner.
-    ///      No actual settlement occurs — the order is simply marked as fully filled (type(uint256).max).
-    function _executeOrderInvalidation() internal {
-        uint256 fromAmount = 0.0000001 ether;
-        uint256 toAmount = 0;
-
-        // Build order (any valid order works for invalidation; use unique appData)
-        OrderLib.Data memory order = _buildOrder(fromAmount, toAmount, new OrderLib.CommissionInfo[](0), bytes32(uint256(5)));
-
-        // Compute order UID: abi.encodePacked(orderDigest, owner, validTo)
-        Settlement settlement = Settlement(payable(deploy.settlement));
-        bytes32 orderDigest = OrderLib.hash(order, settlement.domainSeparator());
-
-        bytes memory orderUid = new bytes(56);
-        OrderLib.packOrderUidParams(orderUid, orderDigest, trader, order.validTo);
-
-        // Invalidate from the order owner
-        vm.startBroadcast(traderPk);
-        settlement.invalidateOrder(orderUid);
+        // This will revert on-chain with "limit price not respected"
+        // try/catch prevents script from halting; --skip-simulation forces broadcast
+        vm.startBroadcast(solverPk);
+        try Settlement(payable(deploy.settlement)).settle(
+            2, _buildTokens(), _buildPrices(), trades, interactions, _noSurplusFee()
+        ) {
+            console2.log("  ERROR: settlement should have reverted but did not!");
+        } catch Error(string memory reason) {
+            console2.log("  Settlement reverted as expected:", reason);
+        } catch (bytes memory) {
+            console2.log("  Settlement reverted with low-level error");
+        }
         vm.stopBroadcast();
-
-        console2.log("Order 5 (invalidation) executed successfully");
-        console2.log("  Owner:", trader);
     }
 
     // ============ Helper Functions ============
@@ -372,6 +271,22 @@ contract E2EStaging is Script {
         return SettlementTypes.SurplusFeeInfo({feePercent: 0, trimReceiver: address(0), flag: 0});
     }
 
+    function _buildTokens() internal pure returns (IERC20[] memory tokens) {
+        tokens = new IERC20[](4);
+        tokens[0] = IERC20(WETH);
+        tokens[1] = IERC20(USDT);
+        tokens[2] = IERC20(WETH);
+        tokens[3] = IERC20(USDT);
+    }
+
+    function _buildPrices() internal pure returns (uint256[] memory prices) {
+        prices = new uint256[](4);
+        prices[0] = 0.000200 * 1e6; // WETH clearing price (~$2000)
+        prices[1] = 100000000000; // USDT clearing price (1e11)
+        prices[2] = 0.000200 * 1e6; // WETH clearing price (~$2000)
+        prices[3] = 100000000000; // USDT clearing price (1e11)
+    }
+
     function _buildUniswapInteraction(uint256 amountIn)
         internal
         view
@@ -424,26 +339,10 @@ contract E2EStaging is Script {
         InteractionLib.Data[][3] memory interactions,
         SettlementTypes.SurplusFeeInfo memory surplusFeeInfo
     ) internal {
-        Settlement settlement = Settlement(payable(deploy.settlement));
-
-        // tokens: [WETH, USDT, WETH, USDT] - duplicated for proper indexing
-        IERC20[] memory tokens = new IERC20[](4);
-        tokens[0] = IERC20(WETH);
-        tokens[1] = IERC20(USDT);
-        tokens[2] = IERC20(WETH);
-        tokens[3] = IERC20(USDT);
-
-        // clearing prices: ETH ~ $2000
-        // payout_USDT = (executedAmount * fromPrice) / toPrice
-        // For 1e11 wei WETH at $2000: payout = (1e11 * 200) / 1e11 = 200 USDT units
-        uint256[] memory prices = new uint256[](4);
-        prices[0] = 0.000200 * 1e6; // WETH clearing price (~$2000)
-        prices[1] = 100000000000; // USDT clearing price (1e11)
-        prices[2] = 0.000200 * 1e6; // WETH clearing price (~$2000)
-        prices[3] = 100000000000; // USDT clearing price (1e11)
-
         vm.startBroadcast(solverPk);
-        settlement.settle(settleId, tokens, prices, trades, interactions, surplusFeeInfo);
+        Settlement(payable(deploy.settlement)).settle(
+            settleId, _buildTokens(), _buildPrices(), trades, interactions, surplusFeeInfo
+        );
         vm.stopBroadcast();
     }
 }
